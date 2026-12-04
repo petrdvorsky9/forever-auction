@@ -8,10 +8,10 @@ export const quantity = new Intl.NumberFormat('cs-CZ');
 const percentFormat = new Intl.NumberFormat('cs-CZ', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
 
 export const houses = {
-  pve: { label: 'PvE', alliance: 111, horde: 114, neutral: 117 },
-  pvp: { label: 'PvP', alliance: 110, horde: 113, neutral: 116 },
-  rp: { label: 'Roleplay', alliance: 119, horde: 120, neutral: 121 },
-  rppvp: { label: 'Roleplay PvP', alliance: 123, horde: 124, neutral: 125 },
+  pve: { set: 'B', alliance: 111, horde: 114, neutral: 117 },
+  pvp: { set: 'A', alliance: 110, horde: 113, neutral: 116 },
+  rp: { set: 'D', alliance: 119, horde: 120, neutral: 121 },
+  rppvp: { set: 'E', alliance: 123, horde: 124, neutral: 125 },
 };
 export const factions = { alliance: 'Alliance', horde: 'Horda', neutral: 'Blackwater' };
 export const weekdays = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
@@ -35,6 +35,27 @@ export function median(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const center = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[center] : Math.round((sorted[center - 1] + sorted[center]) / 2);
+}
+
+export function marketMovers(payload) {
+  const keys = { id: 'id', name: 'name', icon: 'icon', variant: 'bkey', price: 'mkt', change: 'chg24' };
+  const columns = Object.entries(keys).map(([key, field]) => [key, payload?.fields?.indexOf(field) ?? -1]);
+  if (!Array.isArray(payload?.rows) || columns.some(([, index]) => index === -1)) {
+    throw new Error('Aukční přehled má neznámý formát.');
+  }
+  const items = new Map();
+  for (const row of payload.rows) {
+    const item = Object.fromEntries(columns.map(([key, index]) => [key, row[index]]));
+    if (item.variant || !Number.isSafeInteger(item.id) || item.id < 1 || typeof item.name !== 'string' || !item.name.trim()) continue;
+    if (!Number.isSafeInteger(item.price) || item.price < 1 || !Number.isFinite(item.change) || item.change === 0) continue;
+    items.set(item.id, item);
+  }
+  const ordered = [...items.values()].sort((a, b) => a.change - b.change || a.id - b.id);
+  return {
+    ts: payload.ts,
+    rises: ordered.filter((item) => item.change > 0).slice(-5).reverse(),
+    falls: ordered.filter((item) => item.change < 0).slice(0, 5),
+  };
 }
 
 export function parseHistory(payload) {

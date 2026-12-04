@@ -1,20 +1,20 @@
-import { DAY, HOUR, coins, dateKey, daysThrough, factions, feeFor, fullTime, houses, labelDate, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
+import { HOUR, coins, daysThrough, factions, feeFor, fullTime, houses, labelDate, marketMovers, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
 
 const $ = (id) => document.getElementById(id);
 const api = 'https://umbralmarket.com/api/forever/v1';
-const params = new URLSearchParams(location.search);
-const cleanId = (id) => /^\d{1,9}$/.test(id ?? '') && Number(id) > 0 ? Number(id) : 2770;
+const cleanId = (id) => /^\d{1,9}$/.test(id ?? '') && Number(id) > 0 ? Number(id) : null;
 const choice = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
+const defaults = { region: 'eu', realm: 'pve', faction: 'alliance' };
+const marketKeys = Object.keys(defaults);
 const state = {
-  id: cleanId(params.get('item')),
-  region: choice(params.get('region'), { eu: true, us: true }, 'eu'),
-  realm: choice(params.get('realm'), houses, 'pve'),
-  faction: choice(params.get('faction'), factions, 'alliance'),
+  id: null,
+  ...defaults,
   days: 30,
   report: null,
+  movers: null,
   updated: 0,
 };
-let reportRequest;
+let marketRequest;
 let searchRequest;
 let drawing = [];
 
@@ -33,10 +33,46 @@ function showNotice(message = '') {
   $('notice').hidden = !message;
 }
 
-function updateUrl() {
+function marketUrl(id = state.id) {
   const url = new URL(location.href);
-  for (const key of ['item', 'region', 'realm', 'faction']) url.searchParams.set(key, key === 'item' ? state.id : state[key]);
-  history.replaceState(null, '', url);
+  if (id == null) url.searchParams.delete('item');
+  else url.searchParams.set('item', id);
+  for (const key of marketKeys) {
+    if (state[key] === defaults[key]) url.searchParams.delete(key);
+    else url.searchParams.set(key, state[key]);
+  }
+  return url;
+}
+
+function updateUrl(push = false) {
+  const url = marketUrl();
+  if (url.href !== location.href) history[push ? 'pushState' : 'replaceState'](null, '', url);
+  $('home-link').href = marketUrl(null).href;
+}
+
+function restoreLocation() {
+  const params = new URLSearchParams(location.search);
+  state.id = cleanId(params.get('item'));
+  state.region = choice(params.get('region'), { eu: true, us: true }, defaults.region);
+  state.realm = choice(params.get('realm'), houses, defaults.realm);
+  state.faction = choice(params.get('faction'), factions, defaults.faction);
+  for (const key of marketKeys) $(key).value = state[key];
+  $('home-link').href = marketUrl(null).href;
+  showView();
+}
+
+function showView(item, focus = false) {
+  const report = state.id != null;
+  const slot = $(report ? 'header-search' : 'home-search');
+  if ($('search').parentElement !== slot) slot.append($('search'));
+  $('header-search').hidden = !report;
+  $('home-view').hidden = report;
+  $('report-view').hidden = !report;
+  $('fee').hidden = !report;
+  $('query').placeholder = report ? 'Vyhledat item…' : 'Např. Copper Ore nebo 2770';
+  if (report) heading(item ?? (state.id === 2770 ? { name: 'Copper Ore', icon: 'inv_ore_copper_01' } : null));
+  if (focus) $(report ? 'item-name' : 'home-title').focus();
+  loadMarket({ clear: true });
 }
 
 function heading(item) {
@@ -56,6 +92,92 @@ function snapshotStatus(report) {
   node.textContent = report?.ts ? `${fresh ? 'Snímek' : 'Starší snímek'} ${fullTime.format(report.ts * 1000)}` : 'Čekám na aukční snímek';
   if (report?.ts) node.textContent += report.source === 'direct' ? ' · Blizzard přímo' : ' · hodinová data';
   return fresh;
+}
+
+function beginMarketRequest(section) {
+  marketRequest?.abort();
+  marketRequest = new AbortController();
+  $('refresh').disabled = true;
+  $(section).setAttribute('aria-busy', 'true');
+  showNotice();
+  $('status').className = '';
+  $('status').textContent = 'Načítám aukční data…';
+  return marketRequest.signal;
+}
+
+function endMarketRequest(section) {
+  $(section).setAttribute('aria-busy', 'false');
+  $('refresh').disabled = false;
+}
+
+function loadMarket(options) {
+  return state.id != null ? loadReport(options) : loadMovers(options);
+}
+
+function renderMovers(movers, unavailable = false) {
+  for (const direction of ['rises', 'falls']) {
+    const body = $(direction);
+    body.replaceChildren();
+    const entries = movers?.[direction] ?? [];
+    if (!entries.length) {
+      const cell = body.insertRow().insertCell();
+      cell.colSpan = 3;
+      cell.textContent = unavailable ? 'Ceny se nepodařilo načíst.' : movers ? 'Pro tuto aukci zatím chybí údaje.' : 'Načítám ceny…';
+      continue;
+    }
+    for (const item of entries) {
+      const row = body.insertRow();
+      const link = document.createElement('a');
+      link.href = marketUrl(item.id).href;
+      if (/^[a-z0-9_]+$/i.test(item.icon ?? '')) {
+        const icon = document.createElement('img');
+        icon.src = `https://wow.zamimg.com/images/wow/icons/medium/${item.icon}.jpg`;
+        icon.alt = '';
+        icon.width = 28;
+        icon.height = 28;
+        icon.addEventListener('error', () => icon.remove(), { once: true });
+        link.append(icon);
+      }
+      link.append(item.name);
+      link.addEventListener('click', (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        selectItem(item);
+      });
+      row.insertCell().append(link);
+      row.insertCell().textContent = coins(item.price);
+      const quote = row.insertCell();
+      quote.textContent = pct(item.change / 100);
+      quote.className = item.change > 0 ? 'good' : 'bad';
+    }
+  }
+}
+
+async function loadMovers({ clear = false } = {}) {
+  const { region, faction, realm } = state;
+  const house = houses[realm];
+  const signal = beginMarketRequest('market-movers');
+  if (clear) {
+    state.movers = null;
+    renderMovers();
+  }
+  try {
+    const query = new URLSearchParams({ region, set: house.set, faction });
+    const payload = await get(`${api}/items?${query}`, signal);
+    if (signal.aborted) return;
+    if (payload?.house !== house[faction]) throw new Error('Zdroj vrátil jinou aukci.');
+    state.movers = marketMovers(payload);
+    state.updated = Date.now();
+    renderMovers(state.movers);
+    snapshotStatus(state.movers);
+  } catch {
+    if (signal.aborted) return;
+    if (!state.movers) renderMovers(null, true);
+    $('status').className = 'stale';
+    $('status').textContent = state.movers ? 'Obnova se nezdařila · poslední načtený snímek' : 'Zdroj je nedostupný';
+  } finally {
+    if (!signal.aborted) endMarketRequest('market-movers');
+  }
 }
 
 function renderReport() {
@@ -79,21 +201,13 @@ function renderReport() {
 }
 
 async function loadReport({ clear = false } = {}) {
-  reportRequest?.abort();
-  const controller = new AbortController();
-  reportRequest = controller;
-  const { signal } = controller;
   const { id, region, faction, realm } = state;
   const house = houses[realm][faction];
-  $('refresh').disabled = true;
-  $('summary').setAttribute('aria-busy', 'true');
-  showNotice();
   if (clear) {
     state.report = null;
     renderReport();
   }
-  $('status').className = '';
-  $('status').textContent = 'Načítám aukční data…';
+  const signal = beginMarketRequest('summary');
   if (!state.report) $('chart-empty').textContent = 'Načítám historii…';
   try {
     const [itemResponse, historyResponse, directResponse, regionResponse] = await Promise.allSettled([
@@ -144,10 +258,7 @@ async function loadReport({ clear = false } = {}) {
     $('status').className = 'stale';
     showNotice('Aukční data se nepodařilo načíst. Zkus obnovit report.');
   } finally {
-    if (!signal.aborted) {
-      $('summary').setAttribute('aria-busy', 'false');
-      $('refresh').disabled = false;
-    }
+    if (!signal.aborted) endMarketRequest('summary');
   }
 }
 
@@ -156,10 +267,21 @@ function selectItem(item) {
   state.id = item.id;
   $('results').hidden = true;
   $('query').value = '';
-  heading(item);
-  updateUrl();
-  loadReport({ clear: true });
+  updateUrl(true);
+  showView(item, true);
 }
+
+$('home-link').addEventListener('click', (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (state.id == null) return;
+  state.id = null;
+  searchRequest?.abort();
+  $('results').hidden = true;
+  $('query').value = '';
+  updateUrl(true);
+  showView(null, true);
+});
 
 $('search').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -212,12 +334,11 @@ $('search').addEventListener('keydown', (event) => {
 $('item-icon').addEventListener('load', () => { $('item-icon').hidden = false; });
 $('item-icon').addEventListener('error', () => { $('item-icon').hidden = true; });
 
-for (const name of ['region', 'realm', 'faction']) {
-  $(name).value = state[name];
+for (const name of marketKeys) {
   $(name).addEventListener('change', () => {
     state[name] = $(name).value;
     updateUrl();
-    loadReport({ clear: true });
+    loadMarket({ clear: true });
   });
 }
 for (const button of document.querySelectorAll('[data-item]')) {
@@ -230,7 +351,7 @@ for (const button of document.querySelectorAll('[data-days]')) {
     renderReport();
   });
 }
-$('refresh').addEventListener('click', () => loadReport());
+$('refresh').addEventListener('click', () => loadMarket());
 
 function renderHeat(days, current, fee, hasReport) {
   const list = $('week-days');
@@ -378,10 +499,14 @@ $('chart').addEventListener('pointermove', (event) => {
 $('chart').addEventListener('pointerleave', () => { $('chart-tooltip').hidden = true; });
 new ResizeObserver(drawChart).observe($('chart-space'));
 
-if (state.id === 2770) heading({ name: 'Copper Ore', icon: 'inv_ore_copper_01' });
-else heading(null);
-loadReport({ clear: true });
-setInterval(() => loadReport(), HOUR * 1000);
+restoreLocation();
+window.addEventListener('popstate', () => {
+  searchRequest?.abort();
+  $('results').hidden = true;
+  $('query').value = '';
+  restoreLocation();
+});
+setInterval(() => loadMarket(), HOUR * 1000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - state.updated >= HOUR * 1000 && !$('refresh').disabled) loadReport();
+  if (!document.hidden && Date.now() - state.updated >= HOUR * 1000 && !$('refresh').disabled) loadMarket();
 });

@@ -279,6 +279,129 @@ h1,h2,p {
   background:#2c2619;
 }
 
+.home-hero {
+  margin-bottom: 24px;
+  padding: clamp(24px, 5vw, 52px) var(--pad);
+  border: 1px solid #433a28;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 2% 110%, #392c18, transparent 65%),
+    repeating-linear-gradient(130deg, transparent 0 24px, #dfba6710 24px 25px, transparent 25px 48px),
+    linear-gradient(100deg, #262318, #181c17 85%);
+}
+
+.home-hero h1 {
+  margin-bottom: 18px;
+  font: 500 clamp(2.15rem, 5vw, 3.5rem)/1.05 Georgia, "Times New Roman", serif;
+}
+
+.home-hero .search {
+  max-width: 590px;
+  height: 54px;
+  border-color: #675539;
+}
+
+.home-hero .search:focus-within {
+  border-color: var(--gold);
+}
+
+.home-hero .search button[type=submit] {
+  padding: 8px 14px;
+  border-color: #d3a65c;
+  background: var(--gold);
+  color: #201a10;
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.home-hero .search button[type=submit]:hover {
+  background: #f3cb8b;
+}
+
+.movers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-block: 12px 16px;
+}
+
+.mover-card {
+  min-width: 0;
+  padding: 16px var(--pad) 8px;
+}
+
+.mover-card h3 {
+  margin: 0 0 8px;
+  color: var(--green);
+  font: 550 1.15rem/1.35 Georgia, "Times New Roman", serif;
+}
+
+.mover-card[data-direction=falls] h3 {
+  color: var(--red);
+}
+
+.mover-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.mover-card th, .mover-card td {
+  padding: 10px 0 10px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.mover-card th {
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 550;
+}
+
+.mover-card th:first-child, .mover-card td:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.mover-card th:nth-child(n+2), .mover-card td:nth-child(n+2) {
+  white-space: nowrap;
+}
+
+.mover-card tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mover-card td:last-child:not([colspan]) {
+  font-weight: 650;
+}
+
+.mover-card td[colspan] {
+  color: var(--muted);
+}
+
+.mover-card td a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.mover-card td a:hover {
+  color: var(--gold);
+  text-decoration: underline;
+}
+
+.mover-card td img {
+  flex: 0 0 auto;
+  border: 1px solid #544733;
+  border-radius: 5px;
+  background: #24221b;
+}
+
+.mover-card td:nth-child(n+2) {
+  font-size: .9rem;
+}
+
 .asset {
   min-height:128px;
   border:1px solid #433a28;
@@ -651,6 +774,12 @@ summary {
   }
   .week-days {
     grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  }
+}
+
+@media(max-width:720px) {
+  .movers-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

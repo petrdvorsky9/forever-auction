@@ -1,6 +1,6 @@
 # Forever Auction
 
-Aukční přehled pro World of Warcraft: Forever. Výchozí trh je Evropa, PvE, Alliance. Volbu regionu, trhu a aukce lze změnit v horní liště. Názvy z katalogu se vyhledávají v angličtině a fungují i číselná ID.
+Aukční přehled pro World of Warcraft: Forever. Úvod ukazuje pět největších růstů a pět největších poklesů tržní ceny za posledních 24 hodin u základních itemů na vybrané aukci. Kliknutím na item otevřeš jeho report. Výchozí trh je Evropa, PvE, Alliance. Volbu regionu, trhu a aukce lze změnit v horní liště. Názvy z katalogu se vyhledávají v angličtině a fungují i číselná ID.
 
 ## Místní spuštění
 

@@ -13,17 +13,11 @@
 <body>
   <header class="top">
     <div class="shell top-inner">
-      <a class="brand" href="/" aria-label="Forever Auction, úvod">
+      <a class="brand" id="home-link" href="/" aria-label="Forever Auction, úvod">
         <img src="/mark.svg" alt="" width="40" height="40">
         <span><strong>Forever Auction</strong><small>WORLD OF WARCRAFT · FOREVER</small></span>
       </a>
-      <form class="search" id="search" role="search">
-        <label class="sr" for="query">Název nebo ID itemu</label>
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.4 15.4 4.5 4.5"/></svg>
-        <input id="query" type="search" placeholder="Vyhledat item…" maxlength="90" autocomplete="off" required>
-        <button type="submit" aria-label="Vyhledat">Enter <span aria-hidden="true">↵</span></button>
-        <ul id="results" class="results" aria-label="Výsledky vyhledávání" hidden></ul>
-      </form>
+      <div id="header-search" hidden></div>
     </div>
   </header>
 
@@ -39,10 +33,42 @@
     </section>
     <p id="notice" class="notice" role="status" hidden></p>
 
+    <div id="home-view">
+      <section class="home-hero" aria-labelledby="home-title">
+        <h1 id="home-title" tabindex="-1">Aukční přehled</h1>
+        <div id="home-search">
+          <form class="search" id="search" role="search">
+            <label class="sr" for="query">Název nebo ID itemu</label>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.4 15.4 4.5 4.5"/></svg>
+            <input id="query" type="search" placeholder="Např. Copper Ore nebo 2770" maxlength="90" autocomplete="off" required>
+            <button type="submit">Vyhledat</button>
+            <ul id="results" class="results" aria-label="Výsledky vyhledávání" hidden></ul>
+          </form>
+        </div>
+      </section>
+
+      <section class="market-movers" id="market-movers" aria-labelledby="movers-title" aria-busy="true">
+        <div class="section-head">
+          <div><h2 id="movers-title">Největší pohyby cen</h2><p>Změna tržní ceny za posledních 24 hodin</p></div>
+        </div>
+        <div class="movers-grid">
+          <div class="card mover-card" data-direction="rises">
+            <h3 id="rises-title">Největší růsty</h3>
+            <table aria-labelledby="rises-title"><thead><tr><th scope="col">Item</th><th scope="col">Cena za kus</th><th scope="col">Změna</th></tr></thead><tbody id="rises"><tr><td colspan="3">Načítám ceny…</td></tr></tbody></table>
+          </div>
+          <div class="card mover-card" data-direction="falls">
+            <h3 id="falls-title">Největší poklesy</h3>
+            <table aria-labelledby="falls-title"><thead><tr><th scope="col">Item</th><th scope="col">Cena za kus</th><th scope="col">Změna</th></tr></thead><tbody id="falls"><tr><td colspan="3">Načítám ceny…</td></tr></tbody></table>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="report-view" hidden>
     <section class="asset" aria-labelledby="item-name">
       <div class="asset-text">
         <div class="item-icon"><span aria-hidden="true">◆</span><img id="item-icon" alt="" width="62" height="62" hidden></div>
-        <div><p class="eyebrow" id="item-meta">Item #2770</p><h1 id="item-name">Copper Ore</h1></div>
+        <div><p class="eyebrow" id="item-meta"></p><h1 id="item-name" tabindex="-1"></h1></div>
       </div>
       <div class="quick" aria-label="Rychlý výběr itemu">
         <button data-item="2770" type="button" aria-pressed="true">Copper Ore</button><button data-item="2589" type="button" aria-pressed="false">Linen Cloth</button><button data-item="2772" type="button" aria-pressed="false">Iron Ore</button>
@@ -76,6 +102,7 @@
       <ul class="week-days" id="week-days" aria-label="Doporučení pro jednotlivé dny v týdnu" hidden></ul>
       <p class="heat-note" id="heat-note">Načítám doporučení…</p>
     </section>
+    </div>
 
     <footer>
       <div class="links"><a href="https://umbralmarket.com/forever" target="_blank" rel="noopener">Data by Umbral Market</a><a href="https://develop.battle.net/" target="_blank" rel="noopener">Blizzard Battle.net API</a><a href="https://wowfah.com/reports/wow-forever-auction-house-fees-measured" target="_blank" rel="noopener">Aukční provize</a></div>

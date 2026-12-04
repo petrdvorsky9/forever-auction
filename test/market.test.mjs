@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { netSale, daysThrough, weekly, recommendation, parseHistory, coins } from '../public/market.js';
+import { netSale, daysThrough, weekly, recommendation, parseHistory, coins, marketMovers } from '../public/market.js';
 import { summarize } from '../server/blizzard.mjs';
 
 const ts = (date) => Date.parse(date) / 1000;
@@ -56,4 +56,13 @@ test('Blizzard snapshot combines stack buyouts and per-unit commodity prices', (
 test('history fields are read by name and missing prices are discarded', () => {
   const one = ts('2026-12-01T00:00:00Z');
   assert.deepEqual(parseHistory({ fields: ['mkt', 'ts'], points: [[null, one - 86400], [100, one]] }), [{ ts: one, price: 100 }]);
+});
+
+test('homepage ranks up to five growth and decline items by 24-hour market value', () => {
+  const rows = Array.from({ length: 14 }, (_, i) => [i < 7 ? i + 1 : -(i - 6), '', 150, `Item ${i + 1}`, i + 1, null]);
+  rows.push([900, 'of-the-bear', 500, 'Variant', 1, null], [null, '', 200, 'No history', 15, null], [60, '', 0, 'No price', 16, null]);
+  const result = marketMovers({ ts: 120, fields: ['chg24', 'bkey', 'mkt', 'name', 'id', 'icon'], rows });
+  assert.equal(result.ts, 120);
+  assert.deepEqual(result.rises.map(({ change }) => change), [7, 6, 5, 4, 3]);
+  assert.deepEqual(result.falls.map(({ change }) => change), [-7, -6, -5, -4, -3]);
 });
