@@ -17,7 +17,7 @@ Aplikace poslouchá na `http://127.0.0.1:4173`. Pro jiný port nastav `PORT`. `n
 
 Soubor [render.yaml](render.yaml) vytvoří bezplatnou Node.js službu v regionu Frankfurt. Propojí se jako Blueprint s repozitářem, jehož kořen odpovídá této složce. Služba při sestavení spustí testy a za běhu používá port přidělený Renderem.
 
-Při prvním nasazení Render vygeneruje `APP_ACCESS_PASSWORD`. Hodnotu najdeš v sekci Environment v nastavení služby. Při otevření adresy `onrender.com` použij jméno `auction` a vygenerované heslo. Render kontroluje dostupnost přes `/healthz`, který vrací pouze HTTP 204. Volitelné údaje pro přímé Blizzard API se nastavují v Environment.
+Aplikace je na adrese `onrender.com` veřejně přístupná bez přihlášení. Render kontroluje dostupnost přes `/healthz`, který vrací HTTP 204. Volitelné údaje pro přímé Blizzard API se nastavují v Environment.
 
 ## Data a obnova
 
