@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const api = 'https://umbralmarket.com/api/forever/v1';
 const cleanId = (id) => /^\d{1,9}$/.test(id ?? '') && Number(id) > 0 ? Number(id) : null;
 const choice = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
-const defaults = { region: 'eu', realm: 'pve', faction: 'alliance' };
+const defaults = { region: 'eu', realm: 'pve', faction: 'horde' };
 const marketKeys = Object.keys(defaults);
 const state = {
   id: null,
