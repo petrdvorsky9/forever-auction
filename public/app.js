@@ -432,6 +432,10 @@ function drawChart() {
   const values = points.flatMap(({ price }) => price == null ? [] : [price]);
   drawing = [];
   if (!values.length || width < 100) return;
+  const colors = getComputedStyle(canvas);
+  const gridColor = colors.getPropertyValue('--line').trim();
+  const labelColor = colors.getPropertyValue('--muted').trim();
+  const priceColor = colors.getPropertyValue('--gold').trim();
   const min = Math.min(...values);
   const max = Math.max(...values);
   const pad = Math.max(1, Math.ceil((max - min) * .14));
@@ -448,20 +452,20 @@ function drawChart() {
   const y = (price) => bottom - (price - low) / (high - low) * (bottom - top);
   const x = (index) => left + index / Math.max(1, points.length - 1) * (right - left);
   for (let tick = low; tick <= high; tick += step) {
-    ctx.strokeStyle = '#363c32';
+    ctx.strokeStyle = gridColor;
     ctx.beginPath(); ctx.moveTo(left, y(tick)); ctx.lineTo(right, y(tick)); ctx.stroke();
-    ctx.fillStyle = '#a6ab9f'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = labelColor; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     ctx.fillText(coins(tick), left - 11, y(tick));
   }
   const tickCount = width < 500 ? 3 : 6;
   for (let i = 0; i < tickCount; i++) {
     const index = Math.round(i / (tickCount - 1) * (points.length - 1));
-    ctx.fillStyle = '#a6ab9f'; ctx.textAlign = i === 0 ? 'left' : i === tickCount - 1 ? 'right' : 'center';
+    ctx.fillStyle = labelColor; ctx.textAlign = i === 0 ? 'left' : i === tickCount - 1 ? 'right' : 'center';
     ctx.fillText(labelDate(points[index].ts), x(index), bottom + 19);
   }
   const gradient = ctx.createLinearGradient(0, top, 0, bottom);
-  gradient.addColorStop(0, '#d7a75249');
-  gradient.addColorStop(1, '#d7a75200');
+  gradient.addColorStop(0, colors.getPropertyValue('--chart-fill').trim());
+  gradient.addColorStop(1, 'transparent');
   const groups = [[]];
   points.forEach((point, index) => {
     if (point.price == null) {
@@ -478,12 +482,12 @@ function drawChart() {
     if (group.length > 1) {
       ctx.beginPath(); ctx.moveTo(first.x, first.y);
       for (const point of group.slice(1)) ctx.lineTo(point.x, point.y);
-      ctx.lineWidth = 2; ctx.strokeStyle = '#e8b868'; ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = priceColor; ctx.stroke();
       ctx.lineTo(last.x, bottom); ctx.lineTo(first.x, bottom); ctx.closePath();
       ctx.fillStyle = gradient; ctx.fill();
     }
     ctx.beginPath(); ctx.arc(last.x, last.y, 3.2, 0, 2 * Math.PI);
-    ctx.fillStyle = '#f5cb83'; ctx.fill();
+    ctx.fillStyle = priceColor; ctx.fill();
   }
 }
 
