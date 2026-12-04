@@ -1,0 +1,90 @@
+export const HOUR = 3600;
+export const DAY = HOUR * 24;
+const timezone = 'Europe/Prague';
+const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+const dateLabel = new Intl.DateTimeFormat('cs-CZ', { timeZone: timezone, day: 'numeric', month: 'numeric' });
+export const fullTime = new Intl.DateTimeFormat('cs-CZ', { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short' });
+export const quantity = new Intl.NumberFormat('cs-CZ');
+const percentFormat = new Intl.NumberFormat('cs-CZ', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' });
+
+export const houses = {
+  pve: { label: 'PvE', alliance: 111, horde: 114, neutral: 117 },
+  pvp: { label: 'PvP', alliance: 110, horde: 113, neutral: 116 },
+  rp: { label: 'Roleplay', alliance: 119, horde: 120, neutral: 121 },
+  rppvp: { label: 'Roleplay PvP', alliance: 123, horde: 124, neutral: 125 },
+};
+export const factions = { alliance: 'Alliance', horde: 'Horda', neutral: 'Blackwater' };
+export const weekdays = ['Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota', 'Neděle'];
+export const feeFor = (faction) => faction === 'neutral' ? 15 : 5;
+export const dateKey = (seconds) => calendar.format(seconds * 1000);
+export const labelDate = (seconds) => dateLabel.format(seconds * 1000);
+export const pct = (ratio) => ratio == null ? '—' : percentFormat.format(ratio);
+export const netSale = (price, fee) => price - Math.floor(price * fee / 100);
+
+export function coins(value, signed = false, full = false) {
+  if (!Number.isFinite(value)) return '—';
+  const amount = Math.abs(Math.round(value));
+  const numbers = [Math.floor(amount / 10000), Math.floor(amount / 100) % 100, amount % 100];
+  const first = full ? 0 : numbers.findIndex((number, index) => number || index === 2);
+  const sign = value < 0 ? '−' : signed && value > 0 ? '+' : '';
+  return sign + numbers.slice(first).map((number, index) => `${quantity.format(number)} ${'gsc'[first + index]}`).join(' ');
+}
+
+export function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const center = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[center] : Math.round((sorted[center - 1] + sorted[center]) / 2);
+}
+
+export function parseHistory(payload) {
+  const fields = payload.fields ?? [];
+  const time = fields.indexOf('ts');
+  const price = fields.indexOf('mkt');
+  if (time < 0 || price < 0 || !Array.isArray(payload.points)) throw new Error('Historie má neznámý formát.');
+  return payload.points.flatMap((row) => {
+    const ts = row[time];
+    const value = row[price];
+    return Number.isSafeInteger(ts) && ts > 0 && Number.isSafeInteger(value) && value > 0 ? [{ ts, price: value }] : [];
+  }).sort((a, b) => a.ts - b.ts);
+}
+
+export function daysThrough(points, anchor, count) {
+  const byDay = new Map();
+  for (const point of points) if (point.ts <= anchor) byDay.set(dateKey(point.ts), point.price);
+  const localDay = Date.parse(dateKey(anchor) + 'T12:00:00Z') / 1000;
+  return Array.from({ length: count }, (_, i) => {
+    const ts = localDay - (count - 1 - i) * DAY;
+    return { ts, price: byDay.get(dateKey(ts)) ?? null };
+  });
+}
+
+export function weekly(points, current, fee) {
+  const buckets = weekdays.map(() => []);
+  for (const point of points) {
+    if (point.price == null) continue;
+    const day = new Date(point.ts * 1000).getUTCDay();
+    buckets[(day + 6) % 7].push(point.price);
+  }
+  return buckets.map((bucket) => {
+    const count = bucket.length;
+    const price = median(bucket);
+    if (count < 2) return { count, price, action: 'insufficient', gain: null };
+    if (!(current > 0)) return { count, price, action: 'unpriced', gain: null };
+    if (price < current) return { count, price, action: 'buy', gain: current - price };
+    const gain = netSale(price, fee) - current;
+    if (gain > 0) return { count, price, action: 'sell', gain };
+    return { count, price, action: 'hold', gain: null };
+  });
+}
+
+export function recommendation(points, current, fee, fresh) {
+  const prices = points.flatMap((point) => point.price == null ? [] : [point.price]);
+  if (!fresh || !(current > 0) || prices.length < 7) return { state: 'unknown', label: 'Málo dat', reason: 'Signál potřebuje čerstvou cenu a alespoň 7 dní cenové historie.' };
+  const usual = median(prices);
+  const buy = (netSale(usual, fee) - current) / current;
+  const sell = (netSale(current, fee) - usual) / usual;
+  if (buy >= .08) return { state: 'buy', label: 'Nakoupit', reason: `Prodej za typickou cenu z posledních 14 dní by po provizi vynesl ${pct(buy)} na kus.` };
+  if (sell >= .08) return { state: 'sell', label: 'Prodávat', reason: `Čistý výnos z aktuální ceny je ${pct(sell)} nad typickou cenou za posledních 14 dní.` };
+  return { state: 'hold', label: 'Držet', reason: 'Rozdíl vůči typické ceně za posledních 14 dní po provizi nedosáhl hranice 8 %.' };
+}

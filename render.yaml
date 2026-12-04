@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: forever-auction
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: node --test
+    startCommand: node scripts/serve.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: APP_ACCESS_PASSWORD
+        generateValue: true

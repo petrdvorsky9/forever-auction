@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101210">
+  <meta name="description" content="Ceny, množství a historie aukcí ve World of Warcraft: Forever.">
+  <title>Forever Auction | Aukční přehled</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="/" aria-label="Forever Auction, úvod">
+        <img src="/mark.svg" alt="" width="40" height="40">
+        <span><strong>Forever Auction</strong><small>WORLD OF WARCRAFT · FOREVER</small></span>
+      </a>
+      <form class="search" id="search" role="search">
+        <label class="sr" for="query">Název nebo ID itemu</label>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.4 15.4 4.5 4.5"/></svg>
+        <input id="query" type="search" placeholder="Vyhledat item…" maxlength="90" autocomplete="off" required>
+        <button type="submit" aria-label="Vyhledat">Enter <span aria-hidden="true">↵</span></button>
+        <ul id="results" class="results" aria-label="Výsledky vyhledávání" hidden></ul>
+      </form>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="marketbar" aria-label="Nastavení trhu">
+      <div class="market-filters">
+        <label>Region<select id="region"><option value="eu">Evropa</option><option value="us">Amerika</option></select></label>
+        <label>Trh<select id="realm"><option value="pve">PvE</option><option value="pvp">PvP</option><option value="rp">Roleplay</option><option value="rppvp">Roleplay PvP</option></select></label>
+        <label>Aukce<select id="faction"><option value="alliance">Alliance</option><option value="horde">Horda</option><option value="neutral">Blackwater</option></select></label>
+        <span class="fee" id="fee">Provize 5 %</span>
+      </div>
+      <div class="market-status"><span id="status" role="status">Načítám aukční data…</span><button class="refresh" type="button" id="refresh" aria-label="Obnovit aukční data" title="Obnovit aukční data"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 5v5h-5M4 19v-5h5m-4.8 0a8 8 0 0 0 13.5 4m2.1-8A8 8 0 0 0 6.3 6"/></svg></button></div>
+    </section>
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section class="asset" aria-labelledby="item-name">
+      <div class="asset-text">
+        <div class="item-icon"><span aria-hidden="true">◆</span><img id="item-icon" alt="" width="62" height="62" hidden></div>
+        <div><p class="eyebrow" id="item-meta">Item #2770</p><h1 id="item-name">Copper Ore</h1></div>
+      </div>
+      <div class="quick" aria-label="Rychlý výběr itemu">
+        <button data-item="2770" type="button" aria-pressed="true">Copper Ore</button><button data-item="2589" type="button" aria-pressed="false">Linen Cloth</button><button data-item="2772" type="button" aria-pressed="false">Iron Ore</button>
+      </div>
+    </section>
+
+    <section class="kpis" aria-label="Aktuální aukční údaje" id="summary" aria-busy="true">
+      <article class="card kpi"><h2>Aktuální cena</h2><strong id="current">—</strong><p>Nejnižší výkup za kus</p></article>
+      <article class="card kpi"><h2>Na aukci</h2><strong id="stock">—</strong><p id="listings">Aktuálně vystavené kusy</p></article>
+      <article class="card kpi signal" id="signal"><h2>Tržní signál</h2><strong id="advice">—</strong><p id="reason">Podle cen za posledních 14 dní</p></article>
+    </section>
+
+    <section class="card panel chart-card" aria-labelledby="chart-title">
+      <div class="section-head">
+        <div><h2 id="chart-title">Vývoj ceny</h2><p>Denní tržní cena za kus</p></div>
+        <div class="periods" aria-label="Období grafu"><button data-days="7" type="button" aria-pressed="false">7 dní</button><button data-days="14" type="button" aria-pressed="false">14 dní</button><button data-days="30" type="button" aria-pressed="true">30 dní</button></div>
+      </div>
+      <div class="chart-summary"><strong id="market-price">—</strong><span id="change"></span><span class="coverage" id="coverage"></span></div>
+      <div class="chart-space" id="chart-space">
+        <canvas id="chart" role="img" aria-label="Graf cenové historie"></canvas><p class="chart-empty" id="chart-empty">Načítám historii…</p><output id="chart-tooltip" class="chart-tip" hidden></output>
+      </div>
+      <details class="prices-table" id="prices-table" hidden><summary>Denní hodnoty</summary><table><caption class="sr">Tržní cena za kus v jednotlivých dnech</caption><thead><tr><th>Datum</th><th>Cena za kus</th></tr></thead><tbody id="price-rows"></tbody></table></details>
+    </section>
+
+    <section class="card panel heat-card" aria-labelledby="heat-title">
+      <div class="section-head"><div><h2 id="heat-title">Kdy nakoupit a prodat</h2><p>Podle cen z posledních 30 dní ve srovnání s aktuální cenou</p></div></div>
+      <div class="week-summary" id="week-summary" hidden>
+        <div data-action="buy"><span>Nejlepší den na nákup</span><strong id="best-buy"></strong></div>
+        <div data-action="sell"><span>Nejlepší den na prodej</span><strong id="best-sell"></strong></div>
+      </div>
+      <ul class="week-days" id="week-days" aria-label="Doporučení pro jednotlivé dny v týdnu" hidden></ul>
+      <p class="heat-note" id="heat-note">Načítám doporučení…</p>
+    </section>
+
+    <footer>
+      <div class="links"><a href="https://umbralmarket.com/forever" target="_blank" rel="noopener">Data by Umbral Market</a><a href="https://develop.battle.net/" target="_blank" rel="noopener">Blizzard Battle.net API</a><a href="https://wowfah.com/reports/wow-forever-auction-house-fees-measured" target="_blank" rel="noopener">Aukční provize</a></div>
+      <details><summary>Jak se údaje počítají</summary><p>Aktuální cena je nejnižší výkup. Pro vývoj a doporučení používáme denní tržní cenu z nejlevnějších 15 % nabízených kusů. Pro každý den v týdnu bereme medián alespoň dvou historických hodnot v čase Prahy. Den je vhodný na nákup, pokud bývá levnější než dnešní cena. Den je vhodný na prodej, pokud obvyklý výnos po provizi převyšuje dnešní nákupní cenu. Úspora i čistý zisk jsou na kus. U úspěšného prodeje se vklad vrací. Skutečná prodejní cena se může lišit.</p></details>
+    </footer>
+  </main>
+</body>
+</html>

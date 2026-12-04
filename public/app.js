@@ -1,0 +1,387 @@
+import { DAY, HOUR, coins, dateKey, daysThrough, factions, feeFor, fullTime, houses, labelDate, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
+
+const $ = (id) => document.getElementById(id);
+const api = 'https://umbralmarket.com/api/forever/v1';
+const params = new URLSearchParams(location.search);
+const cleanId = (id) => /^\d{1,9}$/.test(id ?? '') && Number(id) > 0 ? Number(id) : 2770;
+const choice = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
+const state = {
+  id: cleanId(params.get('item')),
+  region: choice(params.get('region'), { eu: true, us: true }, 'eu'),
+  realm: choice(params.get('realm'), houses, 'pve'),
+  faction: choice(params.get('faction'), factions, 'alliance'),
+  days: 30,
+  report: null,
+  updated: 0,
+};
+let reportRequest;
+let searchRequest;
+let drawing = [];
+
+async function get(url, signal) {
+  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(24000)]) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Zdroj aukčních dat neodpovídá.');
+  return response.json();
+}
+
+const config = get('/api/config', new AbortController().signal).catch(() => null);
+const money = (id, value) => { $(id).textContent = coins(value); };
+
+function showNotice(message = '') {
+  $('notice').textContent = message;
+  $('notice').hidden = !message;
+}
+
+function updateUrl() {
+  const url = new URL(location.href);
+  for (const key of ['item', 'region', 'realm', 'faction']) url.searchParams.set(key, key === 'item' ? state.id : state[key]);
+  history.replaceState(null, '', url);
+}
+
+function heading(item) {
+  $('item-name').textContent = item?.name ?? `Item #${state.id}`;
+  $('item-meta').textContent = `Item #${state.id}`;
+  const img = $('item-icon');
+  img.hidden = true;
+  if (/^[a-z0-9_]+$/i.test(item?.icon ?? '')) img.src = `https://wow.zamimg.com/images/wow/icons/large/${item.icon}.jpg`;
+  else img.removeAttribute('src');
+  for (const button of document.querySelectorAll('[data-item]')) button.setAttribute('aria-pressed', Number(button.dataset.item) === state.id);
+}
+
+function snapshotStatus(report) {
+  const node = $('status');
+  const fresh = report?.ts > 0 && Date.now() / 1000 - report.ts < HOUR * 2.5;
+  node.className = fresh ? 'fresh' : 'stale';
+  node.textContent = report?.ts ? `${fresh ? 'Snímek' : 'Starší snímek'} ${fullTime.format(report.ts * 1000)}` : 'Čekám na aukční snímek';
+  if (report?.ts) node.textContent += report.source === 'direct' ? ' · Blizzard přímo' : ' · hodinová data';
+  return fresh;
+}
+
+function renderReport() {
+  const report = state.report;
+  const fee = feeFor(state.faction);
+  $('fee').textContent = `Provize ${fee} %`;
+  const fresh = snapshotStatus(report);
+  money('current', report?.current);
+  $('stock').textContent = report?.qty == null ? '—' : `${quantity.format(report.qty)} ks`;
+  $('listings').textContent = report?.n == null ? 'Aktuálně vystavené kusy' : `${quantity.format(report.n)} aukčních nabídek`;
+  const anchor = report?.ts ?? report?.points?.at(-1)?.ts ?? Math.floor(Date.now() / 1000);
+  const days = daysThrough(report?.points ?? [], anchor, 31);
+  const completed = days.slice(0, -1);
+  const advice = recommendation(completed.slice(-14), report?.current, fee, fresh);
+  $('signal').dataset.state = advice.state;
+  $('advice').textContent = report ? advice.label : '—';
+  $('reason').textContent = report ? advice.reason : 'Podle cen za posledních 14 dní';
+  renderChart(days.slice(-state.days));
+  const current = fresh ? report?.current : null;
+  renderHeat(weekly(completed, current, fee), current, fee, Boolean(report));
+}
+
+async function loadReport({ clear = false } = {}) {
+  reportRequest?.abort();
+  const controller = new AbortController();
+  reportRequest = controller;
+  const { signal } = controller;
+  const { id, region, faction, realm } = state;
+  const house = houses[realm][faction];
+  $('refresh').disabled = true;
+  $('summary').setAttribute('aria-busy', 'true');
+  showNotice();
+  if (clear) {
+    state.report = null;
+    renderReport();
+  }
+  $('status').className = '';
+  $('status').textContent = 'Načítám aukční data…';
+  if (!state.report) $('chart-empty').textContent = 'Načítám historii…';
+  try {
+    const [itemResponse, historyResponse, directResponse, regionResponse] = await Promise.allSettled([
+      get(`${api}/item/${id}?region=${region}`, signal),
+      get(`${api}/history/${id}?region=${region}&house=${house}&period=all`, signal),
+      config.then((settings) => settings?.direct ? get(`/api/blizzard?region=${region}&house=${house}&id=${id}`, signal) : null),
+      get(`${api}/houses?region=${region}`, signal),
+    ]);
+    if (signal.aborted) return;
+    const archive = itemResponse.value;
+    const found = archive?.prices?.filter((row) => row.house === house) ?? [];
+    const plain = found.find((row) => !row.bkey);
+    const priced = found.filter((row) => Number.isSafeInteger(row.minp) && row.minp > 0);
+    const aggregate = priced.length ? Math.min(...priced.map((row) => row.minp)) : null;
+    const set = regionResponse.value?.sets?.find((row) => row.houses?.[faction] === house);
+    let ts = Math.max(0, ...found.map((row) => row.ts ?? 0)) || set?.updated || null;
+    let current = aggregate;
+    let qty = archive?.prices && ts ? found.reduce((sum, row) => sum + (row.qty ?? 0), 0) : null;
+    let n = qty == null ? null : found.reduce((sum, row) => sum + (row.n ?? 0), 0);
+    let source = 'archive';
+    const direct = directResponse.value;
+    if (direct?.ts && direct.ts >= (ts ?? 0)) {
+      ({ ts, minp: current, qty, n } = direct);
+      source = 'direct';
+    }
+    if (itemResponse.status === 'rejected' && source !== 'direct') throw itemResponse.reason;
+    let points = [];
+    let historyError = historyResponse.status === 'rejected';
+    if (historyResponse.value) {
+      try { points = parseHistory(historyResponse.value); }
+      catch { historyError = true; }
+    }
+    if (historyError && state.report) points = state.report.points;
+    // Variant-only items can have quotes but their base item history is unavailable.
+    if (found.some((row) => row.bkey) && !plain) points = [];
+    state.report = { ts, current, qty, n, points, source };
+    state.updated = Date.now();
+    if (archive?.item) heading(archive.item);
+    renderReport();
+    if (historyError) showNotice('Cenovou historii se teď nepodařilo načíst.');
+    else if (!archive && source !== 'direct') showNotice('Pro toto ID teď zdroj neposkytuje aukční report.');
+    else if (current == null && qty > 0) showNotice('V této aukci zatím není k dispozici výkupní cena.');
+    else if (current == null && qty === 0) showNotice('V této aukci teď tento item není vystavený.');
+  } catch {
+    if (signal.aborted) return;
+    renderReport();
+    $('status').textContent = state.report ? 'Obnova se nezdařila · poslední načtený snímek' : 'Zdroj je nedostupný';
+    $('status').className = 'stale';
+    showNotice('Aukční data se nepodařilo načíst. Zkus obnovit report.');
+  } finally {
+    if (!signal.aborted) {
+      $('summary').setAttribute('aria-busy', 'false');
+      $('refresh').disabled = false;
+    }
+  }
+}
+
+function selectItem(item) {
+  searchRequest?.abort();
+  state.id = item.id;
+  $('results').hidden = true;
+  $('query').value = '';
+  heading(item);
+  updateUrl();
+  loadReport({ clear: true });
+}
+
+$('search').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const q = $('query').value.trim();
+  if (!q) return;
+  searchRequest?.abort();
+  $('results').hidden = true;
+  showNotice();
+  if (/^\d{1,9}$/.test(q) && Number(q) > 0) return selectItem({ id: Number(q) });
+  const controller = new AbortController();
+  searchRequest = controller;
+  $('search').setAttribute('aria-busy', 'true');
+  try {
+    const matches = (await get(`${api}/search?${new URLSearchParams({ q, limit: 8 })}`, controller.signal))?.items ?? [];
+    if (controller.signal.aborted) return;
+    const exact = matches.find((item) => item.name.toLowerCase() === q.toLowerCase());
+    if (exact || matches.length === 1) return selectItem(exact ?? matches[0]);
+    if (!matches.length) return showNotice(`Pro „${q}“ jsem v aukčním katalogu nenašel žádný item.`);
+    $('results').replaceChildren();
+    for (const item of matches) {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item.name;
+      const meta = document.createElement('small');
+      meta.textContent = `#${item.id}`;
+      button.append(meta);
+      button.addEventListener('click', () => selectItem(item));
+      li.append(button);
+      $('results').append(li);
+    }
+    $('results').hidden = false;
+    $('results').querySelector('button').focus();
+  } catch {
+    if (!controller.signal.aborted) showNotice('Vyhledávání se nepodařilo. Zkus to znovu.');
+  } finally {
+    if (searchRequest === controller) $('search').setAttribute('aria-busy', 'false');
+  }
+});
+
+$('query').addEventListener('input', () => {
+  $('results').hidden = true;
+  searchRequest?.abort();
+});
+$('search').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  $('results').hidden = true;
+  $('query').focus();
+});
+$('item-icon').addEventListener('load', () => { $('item-icon').hidden = false; });
+$('item-icon').addEventListener('error', () => { $('item-icon').hidden = true; });
+
+for (const name of ['region', 'realm', 'faction']) {
+  $(name).value = state[name];
+  $(name).addEventListener('change', () => {
+    state[name] = $(name).value;
+    updateUrl();
+    loadReport({ clear: true });
+  });
+}
+for (const button of document.querySelectorAll('[data-item]')) {
+  button.addEventListener('click', () => selectItem({ id: Number(button.dataset.item), name: button.textContent }));
+}
+for (const button of document.querySelectorAll('[data-days]')) {
+  button.addEventListener('click', () => {
+    state.days = Number(button.dataset.days);
+    for (const option of document.querySelectorAll('[data-days]')) option.setAttribute('aria-pressed', option === button);
+    renderReport();
+  });
+}
+$('refresh').addEventListener('click', () => loadReport());
+
+function renderHeat(days, current, fee, hasReport) {
+  const list = $('week-days');
+  const hasHistory = days.some((day) => day.count >= 2);
+  const canCompare = hasHistory && current > 0;
+  $('week-summary').hidden = !canCompare;
+  list.hidden = !canCompare;
+  if (!canCompare) {
+    $('heat-note').textContent = !hasReport ? 'Čekám na aukční data.' : !hasHistory
+      ? 'Pro doporučení potřebuju alespoň dvě historické ceny pro stejný den v týdnu.'
+      : 'Pro doporučení potřebuju čerstvou výkupní cenu.';
+    return;
+  }
+  const best = {};
+  for (const action of ['buy', 'sell']) {
+    best[action] = Math.max(0, ...days.map((day) => day.action === action ? day.gain : 0));
+    const names = weekdays.filter((_, index) => days[index].action === action && days[index].gain === best[action]);
+    $(`best-${action}`).textContent = names.join(', ') || 'Žádný výhodný den';
+  }
+  const actionLabels = { buy: 'Nakoupit', sell: 'Prodat', hold: 'Počkat', insufficient: 'Málo dat' };
+  list.replaceChildren();
+  days.forEach(({ action, count, price, gain }, index) => {
+    const tile = document.createElement('li');
+    const name = document.createElement('span');
+    const label = document.createElement('strong');
+    tile.dataset.action = action;
+    name.textContent = weekdays[index];
+    label.textContent = actionLabels[action];
+    tile.append(name, label);
+    tile.title = count < 2 ? `Dostupných dní ${count} ze 2 potřebných` : `Obvyklá cena ${coins(price)} · ${count} pozorování`;
+    if (gain != null) {
+      const percent = document.createElement('span');
+      const amount = document.createElement('small');
+      percent.textContent = `${pct(gain / current)} ${action === 'buy' ? 'úspora' : 'zisk'}`;
+      amount.textContent = coins(gain, true, true);
+      tile.append(percent, amount);
+      if (gain === best[action]) tile.classList.add('best');
+    }
+    list.append(tile);
+  });
+  $('heat-note').textContent = `Úspora a čistý zisk na kus vůči aktuální výkupní ceně ${coins(current)}. Prodej po provizi ${fee} %.`;
+}
+
+function renderChart(points) {
+  state.chart = points;
+  const shown = points.filter(({ price }) => price != null);
+  const current = shown.at(-1)?.price;
+  const difference = shown.length > 1 ? current / shown[0].price - 1 : null;
+  money('market-price', current);
+  $('change').textContent = difference == null ? '' : pct(difference);
+  $('change').className = difference > 0 ? 'good' : difference < 0 ? 'bad' : '';
+  $('coverage').textContent = shown.length ? `${shown.length} z ${points.length} dní` : '';
+  $('chart-empty').hidden = shown.length > 0;
+  $('chart-empty').textContent = 'Pro tento trh zatím nemám cenovou historii.';
+  $('prices-table').hidden = !shown.length;
+  const rows = $('price-rows');
+  rows.replaceChildren();
+  shown.forEach(({ ts, price }) => {
+    const row = rows.insertRow();
+    row.insertCell().textContent = labelDate(ts);
+    row.insertCell().textContent = coins(price);
+  });
+  $('chart').setAttribute('aria-label', shown.length ? `Graf ceny za ${points.length} dní, ${shown.length} dostupných hodnot, poslední cena ${coins(current)}` : 'Cenový graf bez dostupných hodnot');
+  $('chart-tooltip').hidden = true;
+  drawChart();
+}
+
+function drawChart() {
+  const canvas = $('chart');
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const dpr = devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const points = state.chart ?? [];
+  const values = points.flatMap(({ price }) => price == null ? [] : [price]);
+  drawing = [];
+  if (!values.length || width < 100) return;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const pad = Math.max(1, Math.ceil((max - min) * .14));
+  const rawStep = Math.max(1, (max - min + 2 * pad) / 4);
+  const factor = 10 ** Math.floor(Math.log10(rawStep));
+  const step = Math.ceil(rawStep / factor) * factor;
+  const low = Math.max(0, Math.floor((min - pad) / step) * step);
+  const high = Math.ceil((max + pad) / step) * step;
+  const bottom = height - 33;
+  const top = 14;
+  ctx.font = '12px system-ui';
+  const left = Math.max(58, ctx.measureText(coins(high)).width + 13);
+  const right = width - 18;
+  const y = (price) => bottom - (price - low) / (high - low) * (bottom - top);
+  const x = (index) => left + index / Math.max(1, points.length - 1) * (right - left);
+  for (let tick = low; tick <= high; tick += step) {
+    ctx.strokeStyle = '#363c32';
+    ctx.beginPath(); ctx.moveTo(left, y(tick)); ctx.lineTo(right, y(tick)); ctx.stroke();
+    ctx.fillStyle = '#a6ab9f'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText(coins(tick), left - 11, y(tick));
+  }
+  const tickCount = width < 500 ? 3 : 6;
+  for (let i = 0; i < tickCount; i++) {
+    const index = Math.round(i / (tickCount - 1) * (points.length - 1));
+    ctx.fillStyle = '#a6ab9f'; ctx.textAlign = i === 0 ? 'left' : i === tickCount - 1 ? 'right' : 'center';
+    ctx.fillText(labelDate(points[index].ts), x(index), bottom + 19);
+  }
+  const gradient = ctx.createLinearGradient(0, top, 0, bottom);
+  gradient.addColorStop(0, '#d7a75249');
+  gradient.addColorStop(1, '#d7a75200');
+  const groups = [[]];
+  points.forEach((point, index) => {
+    if (point.price == null) {
+      if (groups.at(-1).length) groups.push([]);
+    } else {
+      const location = { ...point, x: x(index), y: y(point.price) };
+      drawing.push(location);
+      groups.at(-1).push(location);
+    }
+  });
+  for (const group of groups.filter((segment) => segment.length)) {
+    const [first] = group;
+    const last = group.at(-1);
+    if (group.length > 1) {
+      ctx.beginPath(); ctx.moveTo(first.x, first.y);
+      for (const point of group.slice(1)) ctx.lineTo(point.x, point.y);
+      ctx.lineWidth = 2; ctx.strokeStyle = '#e8b868'; ctx.stroke();
+      ctx.lineTo(last.x, bottom); ctx.lineTo(first.x, bottom); ctx.closePath();
+      ctx.fillStyle = gradient; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(last.x, last.y, 3.2, 0, 2 * Math.PI);
+    ctx.fillStyle = '#f5cb83'; ctx.fill();
+  }
+}
+
+$('chart').addEventListener('pointermove', (event) => {
+  if (!drawing.length) return;
+  const x = event.clientX - $('chart').getBoundingClientRect().left;
+  const closest = drawing.reduce((best, point) => Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best);
+  const tip = $('chart-tooltip');
+  tip.textContent = `${labelDate(closest.ts)} · ${coins(closest.price)}`;
+  tip.hidden = false;
+  tip.style.left = `${Math.max(0, Math.min($('chart').clientWidth - tip.offsetWidth, closest.x - tip.offsetWidth / 2))}px`;
+});
+$('chart').addEventListener('pointerleave', () => { $('chart-tooltip').hidden = true; });
+new ResizeObserver(drawChart).observe($('chart-space'));
+
+if (state.id === 2770) heading({ name: 'Copper Ore', icon: 'inv_ore_copper_01' });
+else heading(null);
+loadReport({ clear: true });
+setInterval(() => loadReport(), HOUR * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Date.now() - state.updated >= HOUR * 1000 && !$('refresh').disabled) loadReport();
+});
