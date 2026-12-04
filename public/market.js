@@ -50,9 +50,45 @@ export function marketMovers(payload) {
     if (!Number.isSafeInteger(item.price) || item.price < 1 || !Number.isFinite(item.change) || item.change === 0) continue;
     items.set(item.id, item);
   }
-  const ordered = [...items.values()].sort((a, b) => a.change - b.change || a.id - b.id);
+  return rankMovers(payload.ts, items.values());
+}
+
+export function craftingCatalog(payload) {
+  if (!Array.isArray(payload?.recipes) || !payload.recipes.length) throw new Error('Chybí katalog receptů.');
+  const products = new Set();
+  const reagents = new Set();
+  for (const recipe of payload.recipes) {
+    if (Number.isSafeInteger(recipe.item) && recipe.item > 0) products.add(recipe.item);
+    for (const [id] of recipe.r ?? []) if (Number.isSafeInteger(id) && id > 0) reagents.add(id);
+  }
+  return { products, reagents };
+}
+
+const hourlyClasses = { Weapon: 'Zbraň', Armor: 'Zbroj', Recipe: 'Recept', Reagent: 'Surovina' };
+
+export function hourlyMovers(payload, catalog) {
+  const ask = payload?.f?.indexOf('ask') ?? -1;
+  if (ask === -1 || !Array.isArray(payload?.items)) throw new Error('Hodinový přehled má neznámý formát.');
+  const ts = Number.isSafeInteger(payload.t) && payload.t > 0 ? payload.t / 1000 : null;
+  const items = [];
+  for (const { id, name, icon, cls, o, s } of payload.items) {
+    if (!ts || !Number.isSafeInteger(id) || id < 1 || typeof name !== 'string' || !name.trim()) continue;
+    const category = Object.hasOwn(hourlyClasses, cls) ? hourlyClasses[cls]
+      : catalog.products.has(id) ? 'Vyrobený předmět' : catalog.reagents.has(id) ? 'Surovina' : null;
+    if (!category || !Array.isArray(s) || s.length !== 24) continue;
+    const price = o?.[ask];
+    const previous = s.at(-2);
+    if (!Number.isSafeInteger(price) || price < 1 || price !== s.at(-1)) continue;
+    if (!Number.isSafeInteger(previous) || previous < 1 || previous === price) continue;
+    items.push({ id, name, icon, category, price, change: (price - previous) / previous * 100 });
+  }
+  return rankMovers(ts, items);
+}
+
+function rankMovers(ts, items) {
+  const ordered = [...items].sort((a, b) => a.change - b.change || a.id - b.id);
   return {
-    ts: payload.ts,
+    ts,
     rises: ordered.filter((item) => item.change > 0).slice(-5).reverse(),
     falls: ordered.filter((item) => item.change < 0).slice(0, 5),
   };

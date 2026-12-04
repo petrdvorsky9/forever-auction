@@ -2,6 +2,8 @@
 
 Aukční přehled pro World of Warcraft: Forever. Úvod ukazuje pět největších růstů a pět největších poklesů tržní ceny za posledních 24 hodin u základních itemů na vybrané aukci. Kliknutím na item otevřeš jeho report. Výchozí trh je Evropa, PvE, Horda. Volbu regionu, trhu a aukce lze změnit v horní liště. Názvy z katalogu se vyhledávají v angličtině a fungují i číselná ID.
 
+Hodinový přehled srovnává nejnižší výkupní cenu ze dvou sousedních hodinových snímků stejné aukce. Zahrnuje zbraně, zbroj, recepty, výrobní suroviny a produkty povolání. Údaje poskytuje [Auction House](https://auctionhouse.tk.gg/data/) z API Blizzardu. Pokud cena v některé z obou hodin chybí, item se do pořadí vynechá.
+
 ## Místní spuštění
 
 Stačí Node.js 24. Příkazy se spouštějí z této složky. Instalace balíčků není potřeba.

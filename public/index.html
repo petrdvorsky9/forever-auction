@@ -47,6 +47,23 @@
         </div>
       </section>
 
+      <section class="market-movers" id="hourly-movers" aria-labelledby="hourly-movers-title" aria-busy="true">
+        <div class="section-head">
+          <div><h2 id="hourly-movers-title">Největší pohyby cen za poslední hodinu</h2><p>Nejnižší výkupní cena surovin, vyrobených předmětů, receptů, zbroje a zbraní</p></div>
+        </div>
+        <div class="movers-grid">
+          <div class="card mover-card" data-direction="rises">
+            <h3 id="hour-rises-title">Největší růsty</h3>
+            <table aria-labelledby="hour-rises-title"><thead><tr><th scope="col">Item</th><th scope="col">Cena za kus</th><th scope="col">Změna</th></tr></thead><tbody id="hour-rises"><tr><td colspan="3">Načítám ceny…</td></tr></tbody></table>
+          </div>
+          <div class="card mover-card" data-direction="falls">
+            <h3 id="hour-falls-title">Největší poklesy</h3>
+            <table aria-labelledby="hour-falls-title"><thead><tr><th scope="col">Item</th><th scope="col">Cena za kus</th><th scope="col">Změna</th></tr></thead><tbody id="hour-falls"><tr><td colspan="3">Načítám ceny…</td></tr></tbody></table>
+          </div>
+        </div>
+        <p class="hourly-credit"><span id="hourly-status" role="status"></span> <a href="https://auctionhouse.tk.gg/data/" target="_blank" rel="noopener">Hodinová data · Auction House</a></p>
+      </section>
+
       <section class="market-movers" id="market-movers" aria-labelledby="movers-title" aria-busy="true">
         <div class="section-head">
           <div><h2 id="movers-title">Největší pohyby cen</h2><p>Změna tržní ceny za posledních 24 hodin</p></div>

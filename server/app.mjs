@@ -16,7 +16,7 @@ export function app(assets) {
           'Cache-Control': 'private, no-cache',
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'strict-origin-when-cross-origin',
-          'Content-Security-Policy': "default-src 'self'; connect-src 'self' https://umbralmarket.com; img-src 'self' data: https://wow.zamimg.com; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+          'Content-Security-Policy': "default-src 'self'; connect-src 'self' https://umbralmarket.com https://auctionhouse.tk.gg; img-src 'self' data: https://wow.zamimg.com https://render.worldofwarcraft.com; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
         },
       });
     },

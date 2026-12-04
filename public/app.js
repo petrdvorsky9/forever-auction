@@ -1,7 +1,10 @@
-import { HOUR, coins, daysThrough, factions, feeFor, fullTime, houses, labelDate, marketMovers, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
+import { HOUR, coins, craftingCatalog, daysThrough, factions, feeFor, fullTime, houses, hourlyMovers, labelDate, marketMovers, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
 
 const $ = (id) => document.getElementById(id);
 const api = 'https://umbralmarket.com/api/forever/v1';
+const hourlyApi = 'https://auctionhouse.tk.gg/api';
+const hourlyMarkets = new Map();
+let recipeCatalog;
 const cleanId = (id) => /^\d{1,9}$/.test(id ?? '') && Number(id) > 0 ? Number(id) : null;
 const choice = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
 const defaults = { region: 'eu', realm: 'pve', faction: 'horde' };
@@ -80,8 +83,15 @@ function heading(item) {
   $('item-meta').textContent = `Item #${state.id}`;
   const img = $('item-icon');
   img.hidden = true;
-  if (/^[a-z0-9_]+$/i.test(item?.icon ?? '')) img.src = `https://wow.zamimg.com/images/wow/icons/large/${item.icon}.jpg`;
+  const icon = itemIcon(item?.icon, 'large');
+  if (icon) img.src = icon;
   else img.removeAttribute('src');
+}
+
+function itemIcon(icon, size) {
+  if (/^[a-z0-9_]+$/i.test(icon ?? '')) return `https://wow.zamimg.com/images/wow/icons/${size}/${icon}.jpg`;
+  if (/^https:\/\/render\.worldofwarcraft\.com\/[a-z0-9-]+\/icons\/\d+\/[a-z0-9_]+\.jpg$/i.test(icon ?? '')) return icon;
+  return null;
 }
 
 function snapshotStatus(report) {
@@ -113,31 +123,42 @@ function loadMarket(options) {
   return state.id != null ? loadReport(options) : loadMovers(options);
 }
 
-function renderMovers(movers, unavailable = false) {
+function renderMovers(movers, { prefix = '', unavailable = false } = {}) {
   for (const direction of ['rises', 'falls']) {
-    const body = $(direction);
+    const body = $(`${prefix}${direction}`);
     body.replaceChildren();
     const entries = movers?.[direction] ?? [];
     if (!entries.length) {
       const cell = body.insertRow().insertCell();
       cell.colSpan = 3;
-      cell.textContent = unavailable ? 'Ceny se nepodařilo načíst.' : movers ? 'Pro tuto aukci zatím chybí údaje.' : 'Načítám ceny…';
+      const noChange = direction === 'rises' ? 'Žádný zaznamenaný růst.' : 'Žádný zaznamenaný pokles.';
+      cell.textContent = unavailable ? 'Ceny se nepodařilo načíst.' : movers
+        ? (prefix && movers.ts ? noChange : 'Pro tuto aukci zatím chybí údaje.') : 'Načítám ceny…';
       continue;
     }
     for (const item of entries) {
       const row = body.insertRow();
       const link = document.createElement('a');
       link.href = marketUrl(item.id).href;
-      if (/^[a-z0-9_]+$/i.test(item.icon ?? '')) {
+      const iconUrl = itemIcon(item.icon, 'medium');
+      if (iconUrl) {
         const icon = document.createElement('img');
-        icon.src = `https://wow.zamimg.com/images/wow/icons/medium/${item.icon}.jpg`;
+        icon.src = iconUrl;
         icon.alt = '';
         icon.width = 28;
         icon.height = 28;
         icon.addEventListener('error', () => icon.remove(), { once: true });
         link.append(icon);
       }
-      link.append(item.name);
+      const label = document.createElement('span');
+      label.textContent = item.name;
+      if (item.category) {
+        const category = document.createElement('small');
+        category.className = 'mover-category';
+        category.textContent = item.category;
+        label.append(category);
+      }
+      link.append(label);
       link.addEventListener('click', (event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -152,10 +173,49 @@ function renderMovers(movers, unavailable = false) {
   }
 }
 
+function loadRecipeCatalog() {
+  if (!recipeCatalog) {
+    recipeCatalog = get(`${hourlyApi}/recipes`, new AbortController().signal).then(craftingCatalog).catch((error) => {
+      recipeCatalog = null;
+      throw error;
+    });
+  }
+  return recipeCatalog;
+}
+
+function showHourlyMovers(movers, unavailable = false) {
+  renderMovers(movers, { prefix: 'hour-', unavailable });
+  const stale = movers?.ts && Date.now() / 1000 - movers.ts > 2.5 * HOUR;
+  $('hourly-status').textContent = movers?.ts ? `${stale ? 'Starší snímek' : 'Snímek'} ${fullTime.format(movers.ts * 1000)} · ` : '';
+}
+
+async function loadHourlyMarket(key, signal) {
+  $('hourly-movers').setAttribute('aria-busy', 'true');
+  const cached = hourlyMarkets.get(key);
+  const requestedAt = Date.now();
+  showHourlyMovers(cached?.data);
+  try {
+    if (cached && requestedAt < cached.expires) return;
+    const [payload, catalog] = await Promise.all([get(`${hourlyApi}/m/${key}`, signal), loadRecipeCatalog()]);
+    if (signal.aborted) return;
+    if (payload?.house?.key !== key) throw new Error('Zdroj vrátil jinou hodinovou aukci.');
+    const data = hourlyMovers(payload, catalog);
+    hourlyMarkets.set(key, { data, expires: requestedAt + HOUR * 1000 });
+    showHourlyMovers(data);
+  } catch {
+    if (signal.aborted) return;
+    if (!cached?.data.ts) showHourlyMovers(null, true);
+    else $('hourly-status').textContent = `Obnova nedostupná · Snímek ${fullTime.format(cached.data.ts * 1000)} · `;
+  } finally {
+    if (!signal.aborted) $('hourly-movers').setAttribute('aria-busy', 'false');
+  }
+}
+
 async function loadMovers({ clear = false } = {}) {
   const { region, faction, realm } = state;
   const house = houses[realm];
   const signal = beginMarketRequest('market-movers');
+  const hourly = loadHourlyMarket(`${region}-2-${house[faction]}`, signal);
   if (clear) {
     state.movers = null;
     renderMovers();
@@ -171,10 +231,11 @@ async function loadMovers({ clear = false } = {}) {
     snapshotStatus(state.movers);
   } catch {
     if (signal.aborted) return;
-    if (!state.movers) renderMovers(null, true);
+    if (!state.movers) renderMovers(null, { unavailable: true });
     $('status').className = 'stale';
     $('status').textContent = state.movers ? 'Obnova se nezdařila · poslední načtený snímek' : 'Zdroj je nedostupný';
   } finally {
+    await hourly;
     if (!signal.aborted) endMarketRequest('market-movers');
   }
 }

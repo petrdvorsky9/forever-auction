@@ -406,6 +406,19 @@ h1,h2,p {
   background: var(--input);
 }
 
+.mover-category {
+  display: block;
+  color: var(--muted);
+  font-size: .8rem;
+  margin-top: 2px;
+}
+
+.hourly-credit {
+  color: var(--muted);
+  font-size: .875rem;
+  margin-bottom: 20px;
+}
+
 .mover-card td:nth-child(n+2) {
   font-size: .9rem;
 }
