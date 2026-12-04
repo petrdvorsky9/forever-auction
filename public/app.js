@@ -1,4 +1,4 @@
-import { HOUR, coins, craftingCatalog, daysThrough, factions, feeFor, fullTime, houses, hourlyMovers, labelDate, marketMovers, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
+import { HOUR, coins, craftingCatalog, daysThrough, factions, feeFor, fullTime, houses, hourlyMovers, labelDate, marketMovers, moverMinimum, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
 
 const $ = (id) => document.getElementById(id);
 const api = 'https://umbralmarket.com/api/forever/v1';
@@ -131,9 +131,9 @@ function renderMovers(movers, { prefix = '', unavailable = false } = {}) {
     if (!entries.length) {
       const cell = body.insertRow().insertCell();
       cell.colSpan = 3;
-      const noChange = direction === 'rises' ? 'Žádný zaznamenaný růst.' : 'Žádný zaznamenaný pokles.';
+      const noChange = direction === 'rises' ? 'Žádný růst splňující filtr.' : 'Žádný pokles splňující filtr.';
       cell.textContent = unavailable ? 'Ceny se nepodařilo načíst.' : movers
-        ? (prefix && movers.ts ? noChange : 'Pro tuto aukci zatím chybí údaje.') : 'Načítám ceny…';
+        ? (movers.ts ? noChange : 'Pro tuto aukci zatím chybí údaje.') : 'Načítám ceny…';
       continue;
     }
     for (const item of entries) {
@@ -154,7 +154,7 @@ function renderMovers(movers, { prefix = '', unavailable = false } = {}) {
       label.textContent = item.name;
       if (item.category) {
         const category = document.createElement('small');
-        category.className = 'mover-category';
+        category.className = 'mover-meta';
         category.textContent = item.category;
         label.append(category);
       }
@@ -165,7 +165,12 @@ function renderMovers(movers, { prefix = '', unavailable = false } = {}) {
         selectItem(item);
       });
       row.insertCell().append(link);
-      row.insertCell().textContent = coins(item.price);
+      const price = row.insertCell();
+      price.textContent = coins(item.price);
+      const stock = document.createElement('small');
+      stock.className = 'mover-meta';
+      stock.textContent = `${quantity.format(item.stock)} ks na aukci`;
+      price.append(stock);
       const quote = row.insertCell();
       quote.textContent = pct(item.change / 100);
       quote.className = item.change > 0 ? 'good' : 'bad';
@@ -560,6 +565,7 @@ $('chart').addEventListener('pointermove', (event) => {
 $('chart').addEventListener('pointerleave', () => { $('chart-tooltip').hidden = true; });
 new ResizeObserver(drawChart).observe($('chart-space'));
 
+$('mover-filters').textContent = `V obou žebříčcích počítám alespoň ${moverMinimum.auctions} aukční nabídky a ${moverMinimum.gearAndRecipes} ks u zbraní, zbroje a receptů nebo ${moverMinimum.other} ks u ostatních. Zbraně a zbroj od kvality Uncommon.`;
 restoreLocation();
 window.addEventListener('popstate', () => {
   searchRequest?.abort();

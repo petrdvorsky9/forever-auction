@@ -58,35 +58,48 @@ test('history fields are read by name and missing prices are discarded', () => {
   assert.deepEqual(parseHistory({ fields: ['mkt', 'ts'], points: [[null, one - 86400], [100, one]] }), [{ ts: one, price: 100 }]);
 });
 
-test('homepage ranks up to five growth and decline items by 24-hour market value', () => {
-  const rows = Array.from({ length: 14 }, (_, i) => [i < 7 ? i + 1 : -(i - 6), '', 150, `Item ${i + 1}`, i + 1, null]);
-  rows.push([900, 'of-the-bear', 500, 'Variant', 1, null], [null, '', 200, 'No history', 15, null], [60, '', 0, 'No price', 16, null]);
-  const result = marketMovers({ ts: 120, fields: ['chg24', 'bkey', 'mkt', 'name', 'id', 'icon'], rows });
+test('daily movers rank five results per direction after filtering by stock and gear quality', () => {
+  const entry = (id, change, { price = 150, variant = '', itemClass = 7, quality = 1, units = 30, auctions = 3 } = {}) =>
+    [change, variant, price, `Item ${id}`, id, null, itemClass, quality, units, auctions];
+  const rows = Array.from({ length: 14 }, (_, i) => entry(i + 1, i < 7 ? i + 1 : -(i - 6)));
+  rows.push(
+    entry(1, 900, { variant: 'of-the-bear' }), entry(15, null), entry(16, 60, { price: 0 }),
+    entry(17, 1000, { units: 29 }), entry(18, -95, { auctions: 2 }),
+    entry(19, 800, { itemClass: 2, quality: 0 }), entry(20, -90, { itemClass: 4, quality: 1 }),
+    entry(21, 8, { itemClass: 2, quality: 2, units: 10 }), entry(22, -8, { itemClass: 9, units: 10 }),
+  );
+  const result = marketMovers({ ts: 120, fields: ['chg24', 'bkey', 'mkt', 'name', 'id', 'icon', 'cls', 'q', 'qty', 'n'], rows });
   assert.equal(result.ts, 120);
-  assert.deepEqual(result.rises.map(({ change }) => change), [7, 6, 5, 4, 3]);
-  assert.deepEqual(result.falls.map(({ change }) => change), [-7, -6, -5, -4, -3]);
+  assert.deepEqual(result.rises.map(({ change }) => change), [8, 7, 6, 5, 4]);
+  assert.deepEqual(result.falls.map(({ change }) => change), [-8, -7, -6, -5, -4]);
+  assert.equal(result.rises[0].stock, 10);
 });
 
 test('hourly movers compare adjacent prices and limit results to the requested item categories', () => {
   const catalog = craftingCatalog({ recipes: [{ item: 1, r: [[2, 4]] }] });
-  const entry = (id, cls, previous, current, tail = current) => ({
-    id, cls, name: `Item ${id}`, o: [17, current], s: [...Array(21).fill(null), 10, previous, tail],
+  const entry = (id, cls, previous, current, { tail = current, units = 30, auctions = 3, quality = 'UNCOMMON' } = {}) => ({
+    id, cls, q: quality, name: `Item ${id}`, o: [units, current, auctions], s: [...Array(21).fill(null), 10, previous, tail],
   });
   const result = hourlyMovers({
     t: 1800000000000,
-    f: ['listed', 'ask'],
+    f: ['listed', 'ask', 'listings'],
     items: [
       entry(1, 'Consumable', 100, 150),
       entry(2, 'Miscellaneous', 100, 75),
-      entry(3, 'Recipe', 100, 110),
-      entry(4, 'Armor', 100, 85),
-      entry(5, 'Weapon', 100, 80),
+      entry(3, 'Recipe', 100, 110, { units: 10, quality: 'COMMON' }),
+      entry(4, 'Armor', 100, 85, { units: 10 }),
+      entry(5, 'Weapon', 100, 80, { units: 10, quality: 'RARE' }),
       entry(6, 'Quest', 1, 1000),
       entry(7, 'Weapon', null, 1000),
-      entry(8, 'Armor', 1, 1000, 900),
+      entry(8, 'Armor', 1, 1000, { tail: 900 }),
+      entry(9, 'Weapon', 1, 1000, { units: 9 }),
+      entry(10, 'Armor', 100, 1, { auctions: 2 }),
+      entry(11, 'Weapon', 1, 1000, { quality: 'COMMON' }),
+      entry(12, 'Armor', 1000, 1, { quality: 'POOR' }),
     ],
   }, catalog);
   assert.equal(result.ts, 1800000000);
   assert.deepEqual(result.rises.map(({ id, category, change }) => [id, category, change]), [[1, 'Vyrobený předmět', 50], [3, 'Recept', 10]]);
   assert.deepEqual(result.falls.map(({ id, category, change }) => [id, category, change]), [[2, 'Surovina', -25], [5, 'Zbraň', -20], [4, 'Zbroj', -15]]);
+  assert.equal(result.falls[1].stock, 10);
 });

@@ -37,8 +37,22 @@ export function median(values) {
   return sorted.length % 2 ? sorted[center] : Math.round((sorted[center - 1] + sorted[center]) / 2);
 }
 
+export const moverMinimum = { gearAndRecipes: 10, other: 30, auctions: 3 };
+const dailyClasses = { 2: 'Weapon', 4: 'Armor', 9: 'Recipe' };
+const eligibleGearQuality = new Set(['UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'ARTIFACT', 'HEIRLOOM']);
+
+function hasSufficientSupply(itemClass, quality, stock, auctions) {
+  const gear = itemClass === 'Weapon' || itemClass === 'Armor';
+  const minimum = gear || itemClass === 'Recipe' ? moverMinimum.gearAndRecipes : moverMinimum.other;
+  if (!Number.isSafeInteger(stock) || stock < minimum || !Number.isSafeInteger(auctions) || auctions < moverMinimum.auctions) return false;
+  return !gear || (Number.isSafeInteger(quality) ? quality >= 2 : eligibleGearQuality.has(quality));
+}
+
 export function marketMovers(payload) {
-  const keys = { id: 'id', name: 'name', icon: 'icon', variant: 'bkey', price: 'mkt', change: 'chg24' };
+  const keys = {
+    id: 'id', name: 'name', icon: 'icon', variant: 'bkey', price: 'mkt', change: 'chg24',
+    itemClass: 'cls', quality: 'q', stock: 'qty', auctions: 'n',
+  };
   const columns = Object.entries(keys).map(([key, field]) => [key, payload?.fields?.indexOf(field) ?? -1]);
   if (!Array.isArray(payload?.rows) || columns.some(([, index]) => index === -1)) {
     throw new Error('Aukční přehled má neznámý formát.');
@@ -48,6 +62,7 @@ export function marketMovers(payload) {
     const item = Object.fromEntries(columns.map(([key, index]) => [key, row[index]]));
     if (item.variant || !Number.isSafeInteger(item.id) || item.id < 1 || typeof item.name !== 'string' || !item.name.trim()) continue;
     if (!Number.isSafeInteger(item.price) || item.price < 1 || !Number.isFinite(item.change) || item.change === 0) continue;
+    if (!hasSufficientSupply(dailyClasses[item.itemClass], item.quality, item.stock, item.auctions)) continue;
     items.set(item.id, item);
   }
   return rankMovers(payload.ts, items.values());
@@ -68,11 +83,15 @@ const hourlyClasses = { Weapon: 'Zbraň', Armor: 'Zbroj', Recipe: 'Recept', Reag
 
 export function hourlyMovers(payload, catalog) {
   const ask = payload?.f?.indexOf('ask') ?? -1;
-  if (ask === -1 || !Array.isArray(payload?.items)) throw new Error('Hodinový přehled má neznámý formát.');
+  const listed = payload?.f?.indexOf('listed') ?? -1;
+  const listings = payload?.f?.indexOf('listings') ?? -1;
+  if ([ask, listed, listings].includes(-1) || !Array.isArray(payload?.items)) throw new Error('Hodinový přehled má neznámý formát.');
   const ts = Number.isSafeInteger(payload.t) && payload.t > 0 ? payload.t / 1000 : null;
   const items = [];
-  for (const { id, name, icon, cls, o, s } of payload.items) {
+  for (const { id, name, icon, cls, q, o, s } of payload.items) {
     if (!ts || !Number.isSafeInteger(id) || id < 1 || typeof name !== 'string' || !name.trim()) continue;
+    const stock = o?.[listed];
+    if (!hasSufficientSupply(cls, q, stock, o?.[listings])) continue;
     const category = Object.hasOwn(hourlyClasses, cls) ? hourlyClasses[cls]
       : catalog.products.has(id) ? 'Vyrobený předmět' : catalog.reagents.has(id) ? 'Surovina' : null;
     if (!category || !Array.isArray(s) || s.length !== 24) continue;
@@ -80,7 +99,7 @@ export function hourlyMovers(payload, catalog) {
     const previous = s.at(-2);
     if (!Number.isSafeInteger(price) || price < 1 || price !== s.at(-1)) continue;
     if (!Number.isSafeInteger(previous) || previous < 1 || previous === price) continue;
-    items.push({ id, name, icon, category, price, change: (price - previous) / previous * 100 });
+    items.push({ id, name, icon, category, price, stock, change: (price - previous) / previous * 100 });
   }
   return rankMovers(ts, items);
 }
