@@ -114,7 +114,7 @@ test('profession movers include reagents, crafted products, and teachable recipe
     { id: 10, change: 40 }, { id: 20, change: -30 }, { id: 21, change: 10 }, { id: 30, change: 25 },
     { id: 40, change: 15 }, { id: 42, change: -12, itemClass: 7, subclass: 7 }, { id: 50, change: 100 },
   ] };
-  assert.equal(catalog.get('alchemy').label, 'Alchymie');
+  assert.equal(catalog.get('alchemy').label, 'Alchemy');
   assert.deepEqual(professionMovers(market, catalog, 'alchemy').map(({ id, category }) => [id, category]), [
     [10, 'Výrobek · Surovina'], [30, 'Recept'], [21, 'Surovina'], [20, 'Surovina'],
   ]);

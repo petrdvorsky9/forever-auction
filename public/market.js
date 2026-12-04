@@ -69,9 +69,9 @@ export function marketMovers(payload) {
 }
 
 const professionNames = {
-  alchemy: 'Alchymie', blacksmithing: 'Kovářství', enchanting: 'Očarování', engineering: 'Inženýrství',
-  leatherworking: 'Kožedělnictví', tailoring: 'Krejčovství', cooking: 'Vaření', 'first-aid': 'První pomoc',
-  herbalism: 'Bylinkářství', mining: 'Těžba', skinning: 'Stahování kůží', fishing: 'Rybaření',
+  alchemy: 'Alchemy', blacksmithing: 'Blacksmithing', enchanting: 'Enchanting', engineering: 'Engineering',
+  leatherworking: 'Leatherworking', tailoring: 'Tailoring', cooking: 'Cooking', 'first-aid': 'First Aid',
+  herbalism: 'Herbalism', mining: 'Mining', skinning: 'Skinning', fishing: 'Fishing',
 };
 const professionOrder = new Map(Object.keys(professionNames).map((key, index) => [key, index]));
 const gatheringSubclasses = { herbalism: 9, mining: 7, skinning: 6 };
