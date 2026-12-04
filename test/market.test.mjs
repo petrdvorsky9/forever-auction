@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { netSale, daysThrough, weekly, recommendation, parseHistory, coins, marketMovers, craftingCatalog, hourlyMovers } from '../public/market.js';
+import { netSale, daysThrough, weekly, recommendation, parseHistory, coins, marketMovers, craftingCatalog, hourlyMovers, professionCatalog, professionMovers } from '../public/market.js';
 import { summarize } from '../server/blizzard.mjs';
 
 const ts = (date) => Date.parse(date) / 1000;
@@ -60,7 +60,7 @@ test('history fields are read by name and missing prices are discarded', () => {
 
 test('daily movers rank five results per direction after filtering by stock and gear quality', () => {
   const entry = (id, change, { price = 150, variant = '', itemClass = 7, quality = 1, units = 30, auctions = 3 } = {}) =>
-    [change, variant, price, `Item ${id}`, id, null, itemClass, quality, units, auctions];
+    [change, variant, price, `Item ${id}`, id, null, itemClass, quality, units, auctions, 7];
   const rows = Array.from({ length: 14 }, (_, i) => entry(i + 1, i < 7 ? i + 1 : -(i - 6)));
   rows.push(
     entry(1, 900, { variant: 'of-the-bear' }), entry(15, null), entry(16, 60, { price: 0 }),
@@ -68,7 +68,7 @@ test('daily movers rank five results per direction after filtering by stock and 
     entry(19, 800, { itemClass: 2, quality: 0 }), entry(20, -90, { itemClass: 4, quality: 1 }),
     entry(21, 8, { itemClass: 2, quality: 2, units: 10 }), entry(22, -8, { itemClass: 9, units: 10 }),
   );
-  const result = marketMovers({ ts: 120, fields: ['chg24', 'bkey', 'mkt', 'name', 'id', 'icon', 'cls', 'q', 'qty', 'n'], rows });
+  const result = marketMovers({ ts: 120, fields: ['chg24', 'bkey', 'mkt', 'name', 'id', 'icon', 'cls', 'q', 'qty', 'n', 'sub'], rows });
   assert.equal(result.ts, 120);
   assert.deepEqual(result.rises.map(({ change }) => change), [8, 7, 6, 5, 4]);
   assert.deepEqual(result.falls.map(({ change }) => change), [-8, -7, -6, -5, -4]);
@@ -102,4 +102,21 @@ test('hourly movers compare adjacent prices and limit results to the requested i
   assert.deepEqual(result.rises.map(({ id, category, change }) => [id, category, change]), [[1, 'Vyrobený předmět', 50], [3, 'Recept', 10]]);
   assert.deepEqual(result.falls.map(({ id, category, change }) => [id, category, change]), [[2, 'Surovina', -25], [5, 'Zbraň', -20], [4, 'Zbroj', -15]]);
   assert.equal(result.falls[1].stock, 10);
+});
+
+test('profession movers include reagents, crafted products, and teachable recipe items without duplicates', () => {
+  const catalog = professionCatalog({ recipes: [
+    { profession: 'alchemy', recipe: 50, product: 10, reagents: [[20, 1], [21, 2]], taught_by: [30] },
+    { profession: 'alchemy', recipe: 51, product: 11, reagents: [[10, 1]], taught_by: [] },
+    { profession: 'mining', recipe: 52, product: 40, reagents: [[41, 1]], taught_by: [] },
+  ] });
+  const market = { ts: 120, items: [
+    { id: 10, change: 40 }, { id: 20, change: -30 }, { id: 21, change: 10 }, { id: 30, change: 25 },
+    { id: 40, change: 15 }, { id: 42, change: -12, itemClass: 7, subclass: 7 }, { id: 50, change: 100 },
+  ] };
+  assert.equal(catalog.get('alchemy').label, 'Alchymie');
+  assert.deepEqual(professionMovers(market, catalog, 'alchemy').map(({ id, category }) => [id, category]), [
+    [10, 'Výrobek · Surovina'], [30, 'Recept'], [21, 'Surovina'], [20, 'Surovina'],
+  ]);
+  assert.deepEqual(professionMovers(market, catalog, 'mining').map(({ id, category }) => [id, category]), [[40, 'Výrobek'], [42, 'Surovina']]);
 });

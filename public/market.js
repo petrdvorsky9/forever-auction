@@ -51,7 +51,7 @@ function hasSufficientSupply(itemClass, quality, stock, auctions) {
 export function marketMovers(payload) {
   const keys = {
     id: 'id', name: 'name', icon: 'icon', variant: 'bkey', price: 'mkt', change: 'chg24',
-    itemClass: 'cls', quality: 'q', stock: 'qty', auctions: 'n',
+    itemClass: 'cls', subclass: 'sub', quality: 'q', stock: 'qty', auctions: 'n',
   };
   const columns = Object.entries(keys).map(([key, field]) => [key, payload?.fields?.indexOf(field) ?? -1]);
   if (!Array.isArray(payload?.rows) || columns.some(([, index]) => index === -1)) {
@@ -65,7 +65,51 @@ export function marketMovers(payload) {
     if (!hasSufficientSupply(dailyClasses[item.itemClass], item.quality, item.stock, item.auctions)) continue;
     items.set(item.id, item);
   }
-  return rankMovers(payload.ts, items.values());
+  return { ...rankMovers(payload.ts, items.values()), items: [...items.values()] };
+}
+
+const professionNames = {
+  alchemy: 'Alchymie', blacksmithing: 'Kovářství', enchanting: 'Očarování', engineering: 'Inženýrství',
+  leatherworking: 'Kožedělnictví', tailoring: 'Krejčovství', cooking: 'Vaření', 'first-aid': 'První pomoc',
+  herbalism: 'Bylinkářství', mining: 'Těžba', skinning: 'Stahování kůží', fishing: 'Rybaření',
+};
+const professionOrder = new Map(Object.keys(professionNames).map((key, index) => [key, index]));
+const gatheringSubclasses = { herbalism: 9, mining: 7, skinning: 6 };
+
+export function professionCatalog(payload) {
+  if (!Array.isArray(payload?.recipes) || !payload.recipes.length) throw new Error('Chybí katalog profesí.');
+  const groups = new Map();
+  for (const recipe of payload.recipes) {
+    const key = recipe.profession;
+    if (typeof key !== 'string' || !key) continue;
+    const group = groups.get(key) ?? {
+      label: Object.hasOwn(professionNames, key) ? professionNames[key] : payload.professions?.[key] ?? key,
+      products: new Set(), ingredients: new Set(), recipes: new Set(),
+    };
+    if (Number.isSafeInteger(recipe.product) && recipe.product > 0) group.products.add(recipe.product);
+    for (const [id] of recipe.reagents ?? []) if (Number.isSafeInteger(id) && id > 0) group.ingredients.add(id);
+    for (const id of recipe.taught_by ?? []) if (Number.isSafeInteger(id) && id > 0) group.recipes.add(id);
+    groups.set(key, group);
+  }
+  if (!groups.size) throw new Error('Chybí profese v katalogu.');
+  return new Map([...groups].sort(([a], [b]) => (professionOrder.get(a) ?? professionOrder.size) - (professionOrder.get(b) ?? professionOrder.size)));
+}
+
+export function professionMovers(market, catalog, key) {
+  const group = catalog.get(key);
+  const items = [];
+  if (!group) return items;
+  const gatheringSubclass = gatheringSubclasses[key];
+  for (const item of market.items) {
+    const categories = [];
+    if (group.products.has(item.id)) categories.push('Výrobek');
+    if (group.recipes.has(item.id)) categories.push('Recept');
+    const gatheringMaterial = gatheringSubclass !== undefined && item.itemClass === 7 && item.subclass === gatheringSubclass;
+    if (group.ingredients.has(item.id) || gatheringMaterial) categories.push('Surovina');
+    if (categories.length) items.push({ ...item, category: categories.join(' · ') });
+  }
+  const { rises, falls } = rankMovers(market.ts, items);
+  return [...rises, ...falls];
 }
 
 export function craftingCatalog(payload) {

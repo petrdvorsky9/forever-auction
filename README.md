@@ -4,7 +4,9 @@ Aukční přehled pro World of Warcraft: Forever. Úvod ukazuje pět největší
 
 Hodinový přehled srovnává nejnižší výkupní cenu ze dvou sousedních hodinových snímků stejné aukce. Zahrnuje zbraně, zbroj, recepty, výrobní suroviny a produkty povolání. Údaje poskytuje [Auction House](https://auctionhouse.tk.gg/data/) z API Blizzardu. Pokud cena v některé z obou hodin chybí, item se do pořadí vynechá.
 
-Oba žebříčky vyžadují nejméně 3 aukční nabídky. U zbraní, zbroje a receptů musí být na trhu alespoň 10 kusů, u ostatních předmětů alespoň 30. Zbroj a zbraně se zobrazují od kvality Uncommon. Počet kusů je uvedený pod cenou.
+Žebříčky vyžadují nejméně 3 aukční nabídky. U zbraní, zbroje a receptů musí být na trhu alespoň 10 kusů, u ostatních předmětů alespoň 30. Zbroj a zbraně se zobrazují od kvality Uncommon. Počet kusů je uvedený pod cenou.
+
+Přehled podle profese ukazuje v jedné tabulce až pět růstů a pět poklesů za 24 hodin. Používá stejné podmínky nabídky a kvality. Z katalogu profesí bere suroviny, výrobky i předměty, které učí recept. U bylinkářství, těžby a stahování kůží zahrnuje i příslušné skupiny surovin.
 
 ## Místní spuštění
 

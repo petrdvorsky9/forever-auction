@@ -1,10 +1,11 @@
-import { HOUR, coins, craftingCatalog, daysThrough, factions, feeFor, fullTime, houses, hourlyMovers, labelDate, marketMovers, moverMinimum, parseHistory, pct, quantity, recommendation, weekdays, weekly } from './market.js';
+import { HOUR, coins, craftingCatalog, daysThrough, factions, feeFor, fullTime, houses, hourlyMovers, labelDate, marketMovers, moverMinimum, parseHistory, pct, professionCatalog, professionMovers, quantity, recommendation, weekdays, weekly } from './market.js';
 
 const $ = (id) => document.getElementById(id);
 const api = 'https://umbralmarket.com/api/forever/v1';
 const hourlyApi = 'https://auctionhouse.tk.gg/api';
 const hourlyMarkets = new Map();
 let recipeCatalog;
+let professionsRequest;
 const cleanId = (id) => /^\d{1,9}$/.test(id ?? '') && Number(id) > 0 ? Number(id) : null;
 const choice = (value, options, fallback) => Object.hasOwn(options, value) ? value : fallback;
 const defaults = { region: 'eu', realm: 'pve', faction: 'horde' };
@@ -15,6 +16,10 @@ const state = {
   days: 30,
   report: null,
   movers: null,
+  moversUnavailable: false,
+  profession: 'alchemy',
+  professions: null,
+  professionsUnavailable: false,
   updated: 0,
 };
 let marketRequest;
@@ -136,46 +141,104 @@ function renderMovers(movers, { prefix = '', unavailable = false } = {}) {
         ? (movers.ts ? noChange : 'Pro tuto aukci zatím chybí údaje.') : 'Načítám ceny…';
       continue;
     }
-    for (const item of entries) {
-      const row = body.insertRow();
-      const link = document.createElement('a');
-      link.href = marketUrl(item.id).href;
-      const iconUrl = itemIcon(item.icon, 'medium');
-      if (iconUrl) {
-        const icon = document.createElement('img');
-        icon.src = iconUrl;
-        icon.alt = '';
-        icon.width = 28;
-        icon.height = 28;
-        icon.addEventListener('error', () => icon.remove(), { once: true });
-        link.append(icon);
-      }
-      const label = document.createElement('span');
-      label.textContent = item.name;
-      if (item.category) {
-        const category = document.createElement('small');
-        category.className = 'mover-meta';
-        category.textContent = item.category;
-        label.append(category);
-      }
-      link.append(label);
-      link.addEventListener('click', (event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        selectItem(item);
-      });
-      row.insertCell().append(link);
-      const price = row.insertCell();
-      price.textContent = coins(item.price);
-      const stock = document.createElement('small');
-      stock.className = 'mover-meta';
-      stock.textContent = `${quantity.format(item.stock)} ks na aukci`;
-      price.append(stock);
-      const quote = row.insertCell();
-      quote.textContent = pct(item.change / 100);
-      quote.className = item.change > 0 ? 'good' : 'bad';
-    }
+    for (const item of entries) appendMoverRow(body, item);
   }
+}
+
+function appendMoverRow(body, item) {
+  const row = body.insertRow();
+  const link = document.createElement('a');
+  link.href = marketUrl(item.id).href;
+  const iconUrl = itemIcon(item.icon, 'medium');
+  if (iconUrl) {
+    const icon = document.createElement('img');
+    icon.src = iconUrl;
+    icon.alt = '';
+    icon.width = 28;
+    icon.height = 28;
+    icon.addEventListener('error', () => icon.remove(), { once: true });
+    link.append(icon);
+  }
+  const label = document.createElement('span');
+  label.textContent = item.name;
+  if (item.category) {
+    const category = document.createElement('small');
+    category.className = 'mover-meta';
+    category.textContent = item.category;
+    label.append(category);
+  }
+  link.append(label);
+  link.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    selectItem(item);
+  });
+  row.insertCell().append(link);
+  const price = row.insertCell();
+  price.textContent = coins(item.price);
+  const stock = document.createElement('small');
+  stock.className = 'mover-meta';
+  stock.textContent = `${quantity.format(item.stock)} ks na aukci`;
+  price.append(stock);
+  const quote = row.insertCell();
+  quote.textContent = pct(item.change / 100);
+  quote.className = item.change > 0 ? 'good' : 'bad';
+}
+
+function renderProfession() {
+  const body = $('profession-rows');
+  const ready = state.professions && state.movers;
+  const error = state.professionsUnavailable || state.moversUnavailable;
+  $('profession-movers').setAttribute('aria-busy', String(!ready && !error));
+  body.replaceChildren();
+  const items = ready ? professionMovers(state.movers, state.professions, state.profession) : [];
+  if (items.length) {
+    for (const item of items) appendMoverRow(body, item);
+    return;
+  }
+  const cell = body.insertRow().insertCell();
+  cell.colSpan = 3;
+  cell.textContent = error ? 'Přehled profesí se nepodařilo načíst.' : ready
+    ? 'Pro tuto profesi zatím žádný pohyb nesplňuje filtr.' : 'Načítám přehled profesí…';
+}
+
+function mountProfessionFilters(catalog) {
+  const filters = $('profession-filters');
+  if (!catalog.has(state.profession)) state.profession = catalog.keys().next().value;
+  for (const [key, { label }] of catalog) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.setAttribute('aria-controls', 'profession-rows');
+    button.setAttribute('aria-pressed', String(key === state.profession));
+    button.addEventListener('click', () => {
+      state.profession = key;
+      for (const option of filters.children) option.setAttribute('aria-pressed', String(option === button));
+      renderProfession();
+    });
+    filters.append(button);
+  }
+}
+
+async function loadProfessions(signal) {
+  if (state.professions) return;
+  state.professionsUnavailable = false;
+  if (!professionsRequest) {
+    professionsRequest = get(`${api}/recipes`, new AbortController().signal).then(professionCatalog).catch((error) => {
+      professionsRequest = null;
+      throw error;
+    });
+  }
+  try {
+    const catalog = await professionsRequest;
+    if (signal.aborted) return;
+    state.professions = catalog;
+    mountProfessionFilters(catalog);
+  } catch {
+    if (signal.aborted) return;
+    state.professionsUnavailable = true;
+  }
+  renderProfession();
 }
 
 function loadRecipeCatalog() {
@@ -221,9 +284,12 @@ async function loadMovers({ clear = false } = {}) {
   const house = houses[realm];
   const signal = beginMarketRequest('market-movers');
   const hourly = loadHourlyMarket(`${region}-2-${house[faction]}`, signal);
+  const professions = loadProfessions(signal);
+  state.moversUnavailable = false;
   if (clear) {
     state.movers = null;
     renderMovers();
+    renderProfession();
   }
   try {
     const query = new URLSearchParams({ region, set: house.set, faction });
@@ -233,14 +299,17 @@ async function loadMovers({ clear = false } = {}) {
     state.movers = marketMovers(payload);
     state.updated = Date.now();
     renderMovers(state.movers);
+    renderProfession();
     snapshotStatus(state.movers);
   } catch {
     if (signal.aborted) return;
     if (!state.movers) renderMovers(null, { unavailable: true });
+    state.moversUnavailable = !state.movers;
+    renderProfession();
     $('status').className = 'stale';
     $('status').textContent = state.movers ? 'Obnova se nezdařila · poslední načtený snímek' : 'Zdroj je nedostupný';
   } finally {
-    await hourly;
+    await Promise.all([hourly, professions]);
     if (!signal.aborted) endMarketRequest('market-movers');
   }
 }
@@ -565,7 +634,7 @@ $('chart').addEventListener('pointermove', (event) => {
 $('chart').addEventListener('pointerleave', () => { $('chart-tooltip').hidden = true; });
 new ResizeObserver(drawChart).observe($('chart-space'));
 
-$('mover-filters').textContent = `V obou žebříčcích počítám alespoň ${moverMinimum.auctions} aukční nabídky a ${moverMinimum.gearAndRecipes} ks u zbraní, zbroje a receptů nebo ${moverMinimum.other} ks u ostatních. Zbraně a zbroj od kvality Uncommon.`;
+$('mover-filters').textContent = `Žebříčky vyžadují alespoň ${moverMinimum.auctions} aukční nabídky a ${moverMinimum.gearAndRecipes} ks u zbraní, zbroje a receptů nebo ${moverMinimum.other} ks u ostatních. Zbraně a zbroj od kvality Uncommon.`;
 restoreLocation();
 window.addEventListener('popstate', () => {
   searchRequest?.abort();
