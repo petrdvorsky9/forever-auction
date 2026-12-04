@@ -414,8 +414,6 @@ h1,h2,p {
   min-height:128px;
   display:flex;
   align-items:center;
-  justify-content:space-between;
-  gap:20px;
   padding:19px var(--pad);
   margin-bottom:14px;
 }
@@ -467,14 +465,7 @@ h1,h2,p {
   overflow-wrap:anywhere;
 }
 
-.quick {
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:flex-end;
-  gap:7px;
-}
-
-.quick button,.periods button {
+.periods button {
   border:1px solid var(--line);
   border-radius:7px;
   background:var(--input);
@@ -483,11 +474,11 @@ h1,h2,p {
   color:var(--text);
 }
 
-.quick button:hover,.periods button:hover {
+.periods button:hover {
   border-color:var(--gold);
 }
 
-.quick button[aria-pressed=true],.periods button[aria-pressed=true] {
+.periods button[aria-pressed=true] {
   color:var(--gold);
   background:var(--gold-tint);
   border-color:var(--gold-border);
@@ -774,9 +765,6 @@ summary {
   .kpi {
     min-height:107px;
   }
-  .quick {
-    max-width:240px;
-  }
   .week-days {
     grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
   }
@@ -813,16 +801,7 @@ summary {
     align-self:flex-start;
   }
   .asset {
-    flex-wrap:wrap;
-    gap:11px;
     margin-bottom:9px;
-  }
-  .quick {
-    max-width:none;
-    justify-content:flex-start;
-  }
-  .quick button {
-    padding:5px 8px;
   }
   .kpis {
     grid-template-columns:1fr 1fr;

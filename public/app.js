@@ -82,7 +82,6 @@ function heading(item) {
   img.hidden = true;
   if (/^[a-z0-9_]+$/i.test(item?.icon ?? '')) img.src = `https://wow.zamimg.com/images/wow/icons/large/${item.icon}.jpg`;
   else img.removeAttribute('src');
-  for (const button of document.querySelectorAll('[data-item]')) button.setAttribute('aria-pressed', Number(button.dataset.item) === state.id);
 }
 
 function snapshotStatus(report) {
@@ -340,9 +339,6 @@ for (const name of marketKeys) {
     updateUrl();
     loadMarket({ clear: true });
   });
-}
-for (const button of document.querySelectorAll('[data-item]')) {
-  button.addEventListener('click', () => selectItem({ id: Number(button.dataset.item), name: button.textContent }));
 }
 for (const button of document.querySelectorAll('[data-days]')) {
   button.addEventListener('click', () => {
